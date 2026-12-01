@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ExternalLink, FileText, Loader2, RefreshCw, X, XCircle } from 'lucide-react';
 import { ConfirmModal, Modal, StatusChip } from '../components/UIComponents';
 import { ScheduleChip } from '../components/UpcomingRides';
+import { AdminPaymentLine } from '../components/payments/AdminPaymentLine';
 import { ApiError, RideScope } from '../services/api';
 import {
   AdminRide,
@@ -35,6 +36,7 @@ import {
 import { SAFETY_ALERT_LABELS } from '../components/SafetyActions';
 import { RideStatus } from '../types';
 import { FareBreakdown } from '../components/FareBreakdown';
+import { ChatRecordButton } from '../components/ChatRecordButton';
 import { formatRidePrice, rideChildNames, rideEarnings } from '../utils/rideData';
 
 const formatDate = (value?: string | null) => {
@@ -55,6 +57,7 @@ export const AdminTabs = () => {
       <NavLink to="/admin/rides" className={cls}>Rides</NavLink>
       <NavLink to="/admin/live-map" className={cls}>Live map</NavLink>
       <NavLink to="/admin/pricing" className={cls}>Pricing</NavLink>
+      <NavLink to="/admin/promotions" className={cls}>Promotions</NavLink>
       <NavLink to="/admin/safety" className={cls}>Safety</NavLink>
       <NavLink to="/admin/verification" className={cls}>Verification</NavLink>
     </div>
@@ -617,6 +620,7 @@ export const AdminRides = () => {
                       {ride.fare ? (ride.fare.distanceSource === 'none' ? ' - distance unknown' : ` - ${ride.fare.miles.toFixed(1)} mi, ${ride.fare.minutes} min${ride.fare.distanceSource === 'estimate' ? ' (estimated)' : ''}`) : ' - flat price'}
                       {ride.cancellationFee ? ` - Cancellation fee ${formatRidePrice(ride.cancellationFee, '', ride.currency)}` : ''}
                     </p>
+                    <AdminPaymentLine ride={ride} onChanged={(message) => { setFlash(message); void load(); }} />
                     <RideIncidents ride={ride} onResolved={() => { setFlash('Incident marked handled.'); void load(); }} />
                     {ride.fare && (
                       <details className="mt-1 max-w-sm text-xs">
@@ -625,6 +629,8 @@ export const AdminRides = () => {
                       </details>
                     )}
                   </div>
+                  {/* What the parent and the driver wrote to each other, for looking into an incident or a complaint. */}
+                  {ride.driver ? <ChatRecordButton rideId={ride.id} /> : null}
                   {!terminal && (
                     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                       <select

@@ -19,6 +19,7 @@ import {
   Tag,
   ShieldCheck,
   Siren,
+  BadgePercent,
 } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
@@ -58,6 +59,8 @@ const pageTitles: Record<string, string> = {
   '/admin/rides': 'Rides',
   '/admin/pricing': 'Pricing',
   '/admin/safety': 'Safety',
+  '/admin/promotions': 'Promotions',
+  '/plans': 'Monthly plans',
   '/earnings': 'Earnings',
   '/driver-verification': 'Verification',
   '/admin/verification': 'Verification'
@@ -89,6 +92,7 @@ const adminNavItems: NavItem[] = [
   { icon: Map, label: 'Rides', path: '/admin/rides' },
   { icon: Navigation, label: 'Live map', path: '/admin/live-map' },
   { icon: Tag, label: 'Pricing', path: '/admin/pricing' },
+  { icon: BadgePercent, label: 'Promotions', path: '/admin/promotions' },
   { icon: ShieldCheck, label: 'Verification', path: '/admin/verification' },
   { icon: Siren, label: 'Safety', path: '/admin/safety' },
   { icon: User, label: 'Profile', path: '/profile' }
