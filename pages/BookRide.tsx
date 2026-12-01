@@ -5,6 +5,8 @@ import { Button, Input } from '../components/UIComponents';
 import { BookingMap } from '../components/BookingMap';
 import { MapScreen } from '../components/MapScreen';
 import { PlacesInput } from '../components/PlacesInput';
+import { SavedPlaceChips, SaveThisPlace } from '../components/SavedPlaces';
+import { placeAt, useSavedPlaces } from '../services/savedPlaces';
 import { geocodeAddress } from '../services/googleMaps';
 import { ChildChip } from './ParentDashboard';
 import { useRide } from '../contexts/RideContext';
@@ -16,6 +18,9 @@ import { formatMoney, joinNames } from '../utils/rideData';
 import { bookScheduledRide, firstSlot, formatScheduledTime, latestSlot, toLocalInputValue, validateScheduleInput } from '../services/scheduledRides';
 import { RepeatPlanPicker } from '../components/RepeatingRides';
 import { RideSeries, SCHOOL_DAYS, SeriesPlan, SeriesPreview, addDays, bookSeries, describeDays, formatClock, formatDay, planDays, previewSeries, validatePlan, ymd } from '../services/rideSeries';
+import { CardSetup } from '../components/payments/CardSetup';
+import { QuotePlan } from '../services/plans';
+import { fetchPaymentConfig } from '../services/payments';
 
 // Booking as one sheet per question over the map, the way Uber and Bolt do
 // it: who (one or more children), where, when, which service, confirm. One pill button per sheet;
@@ -65,6 +70,10 @@ export const BookRide = () => {
   const [dropoff, setDropoff] = useState('');
   const [pickupCoords, setPickupCoords] = useState<PlaceCoords | null>(null);
   const [dropoffCoords, setDropoffCoords] = useState<PlaceCoords | null>(null);
+  // Saved places (Home, School, Piano lesson) picked with one tap; they carry coordinates, so fares use real distance.
+  const { places: savedPlaces, unavailable: placesUnavailable } = useSavedPlaces();
+  const pickupPlace = placeAt(savedPlaces, pickup, pickupCoords);
+  const dropoffPlace = placeAt(savedPlaces, dropoff, dropoffCoords);
   const [when, setWhen] = useState<'now' | 'later' | 'weekly'>(params.get('when') === 'later' ? 'later' : params.get('when') === 'weekly' ? 'weekly' : 'now');
   // Repeating school-week plan: weekdays, local pickup time, first and last day.
   const [plan, setPlan] = useState<SeriesPlan>(() => {
@@ -77,12 +86,16 @@ export const BookRide = () => {
   const [serviceType, setServiceType] = useState<ServiceType>(ServiceType.PICKUP);
   const [stayMinutes, setStayMinutes] = useState(60);
   const [quotes, setQuotes] = useState<Record<string, Quote> | null>(null);
+  const [quotePlan, setQuotePlan] = useState<QuotePlan | null>(null);
   const [pricing, setPricing] = useState(false);
   const [routeInfo, setRouteInfo] = useState<{ duration: string; distance: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [scheduledRide, setScheduledRide] = useState<Ride | null>(null);
+  // Card payments: when switched on, a saved card is needed to book.
+  const [payment, setPayment] = useState<{ enabled: boolean; hasCard: boolean }>({ enabled: false, hasCard: false });
+  useEffect(() => { fetchPaymentConfig().then((config) => setPayment({ enabled: config.enabled, hasCard: !!config.card })).catch(() => undefined); }, []);
 
   const planProblem = when === 'weekly' ? validatePlan(plan) : null;
   const firstDay = when === 'weekly' && !planProblem ? planDays(plan, new Date(), 1)[0] : null;
@@ -94,11 +107,11 @@ export const BookRide = () => {
     if (step !== 'service') return;
     let live = true;
     setQuotes(null); setPricing(true); setError(null);
-    apiRequest<{ quotes: Record<string, Quote> }>('/rides/quotes', {
+    apiRequest<{ quotes: Record<string, Quote>; plan?: QuotePlan }>('/rides/quotes', {
       method: 'POST', token: getStoredToken(),
       body: { pickup: pickup.trim(), dropoff: dropoff.trim(), pickupCoords, dropoffCoords, scheduled: when !== 'now', pickupTime: pickupIso, stayMinutes, childCount: childIds.length }
     })
-      .then((result) => { if (live) setQuotes(result.quotes); })
+      .then((result) => { if (live) { setQuotes(result.quotes); setQuotePlan(result.plan || null); } })
       .catch((err) => { if (live) setError(err instanceof Error ? err.message : 'Could not price this trip.'); })
       .finally(() => { if (live) setPricing(false); });
     return () => { live = false; };
@@ -132,10 +145,10 @@ export const BookRide = () => {
       case 'child': return riders.length > 0;
       case 'where': return !!pickup.trim() && !!dropoff.trim();
       case 'when': return when === 'weekly' ? !planProblem : !scheduleProblem;
-      case 'confirm': return quote !== null && (when !== 'weekly' || (!!preview && preview.rideCount > 0));
+      case 'confirm': return quote !== null && (!payment.enabled || payment.hasCard) && (when !== 'weekly' || (!!preview && preview.rideCount > 0));
       default: return quote !== null;
     }
-  }, [step, riders.length, pickup, dropoff, scheduleProblem, planProblem, when, serviceType, quote, preview]);
+  }, [step, riders.length, pickup, dropoff, scheduleProblem, planProblem, when, serviceType, quote, preview, payment]);
 
   const back = () => (stepIndex > 0 && !(step === 'where' && skipWho) ? setStep(ORDER[stepIndex - 1]) : navigate(-1));
 
@@ -267,9 +280,16 @@ export const BookRide = () => {
           <>
             <Heading title={`Where ${several ? 'are' : 'is'} ${childName} going?`} />
             <div className="relative z-20 space-y-1">
-              <PlacesInput label="Pickup" placeholder="Home, school, an address" value={pickup} onChange={(text) => { setPickup(text); setPickupCoords(null); }} onSelect={({ address, coords }) => { setPickup(address); setPickupCoords(coords); }} />
-              <PlacesInput label="Drop-off" placeholder="Where to?" value={dropoff} onChange={(text) => { setDropoff(text); setDropoffCoords(null); }} onSelect={({ address, coords }) => { setDropoff(address); setDropoffCoords(coords); }} />
+              <PlacesInput label="Pickup" placeholder={savedPlaces.length ? 'Search, or pick a saved place' : 'Home, school, an address'} value={pickup} picked={!!pickupCoords} onChange={(text) => { setPickup(text); setPickupCoords(null); }} onSelect={({ address, coords }) => { setPickup(address); setPickupCoords(coords); }} />
+              <SavedPlaceChips label="Pickup" places={savedPlaces} selectedId={pickupPlace?.id} disabledId={dropoffPlace?.id} onPick={(place) => { setPickup(place.address); setPickupCoords(place.coords); }} />
+              {!pickupPlace && <SaveThisPlace address={pickup} coords={pickupCoords} />}
+              <PlacesInput label="Drop-off" placeholder={savedPlaces.length ? 'Search, or pick a saved place' : 'Where to?'} value={dropoff} picked={!!dropoffCoords} onChange={(text) => { setDropoff(text); setDropoffCoords(null); }} onSelect={({ address, coords }) => { setDropoff(address); setDropoffCoords(coords); }} />
+              <SavedPlaceChips label="Drop-off" places={savedPlaces} selectedId={dropoffPlace?.id} disabledId={pickupPlace?.id} onPick={(place) => { setDropoff(place.address); setDropoffCoords(place.coords); }} />
+              {!dropoffPlace && <SaveThisPlace address={dropoff} coords={dropoffCoords} />}
             </div>
+            {!savedPlaces.length && !placesUnavailable && !pickup && !dropoff && (
+              <p className="text-label text-muted">Tip: save Home, School and activities in <button type="button" onClick={() => navigate('/profile')} className="font-semibold text-brand-deep hover:underline">Profile</button> to book them with one tap.</p>
+            )}
             {routeInfo && pickupCoords && dropoffCoords && <p className="text-label text-muted">About {routeInfo.duration}, {routeInfo.distance}.</p>}
           </>
         )}
@@ -322,6 +342,13 @@ export const BookRide = () => {
                 </select>
               </label>
             )}
+            {quotePlan && (
+              <p className="mt-3 rounded-card bg-surface-2 px-3 py-2 text-caption text-ink">
+                {quotePlan.ridesLeftThisWeek > 0
+                  ? `${quotePlan.name} plan: ${quotePlan.ridesLeftThisWeek} of ${quotePlan.ridesPerWeek} discounted rides left this week. Prices above include your discount.`
+                  : `${quotePlan.name} plan: this week's ${quotePlan.ridesPerWeek} discounted rides are used, so this ride is the normal fare.`}
+              </p>
+            )}
             {quote && quote.distanceSource !== 'none' && <p className="mt-3 text-caption text-muted">Priced for {quote.miles.toFixed(1)} mi, about {quote.minutes} min. The price is fixed when you book.</p>}
           </>
         )}
@@ -363,8 +390,15 @@ export const BookRide = () => {
               )}
             </dl>
             {when === 'weekly'
-              ? <p className="mt-3 px-1 text-caption text-muted">Each ride is priced and charged on its own, so a school-run peak day can cost a little more. Rides are booked a week ahead; skip a day or cancel any time from Rides.</p>
+              ? <p className="mt-3 px-1 text-caption text-muted">Each ride is priced and charged on its own, so a school-run peak day can cost a little more. Rides are booked a week ahead; skip a day or cancel any time from Rides.{quotePlan ? ' Your monthly plan discount is added to each ride, up to your weekly limit.' : ''}</p>
               : quote && <FareBreakdown fare={quote} currency={quote.currency} showTotal={false} className="mt-3 px-1" />}
+            {payment.enabled && (
+              <div className="mt-4 rounded-card border border-line bg-white p-4">
+                <p className="mb-2 text-label font-semibold text-ink">Pay with</p>
+                <CardSetup compact onChange={(card) => setPayment({ enabled: true, hasCard: !!card })} />
+                <p className="mt-2 text-caption text-muted">The fare is held on your card when a driver accepts and charged after drop-off.</p>
+              </div>
+            )}
           </>
         )}
         {error && <p className="mt-3 text-label text-danger">{error}</p>}
