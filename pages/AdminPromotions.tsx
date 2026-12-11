@@ -224,7 +224,7 @@ export const AdminPromotions = () => {
       <p className="mb-5 max-w-3xl text-label text-muted">
         Create a promo code for parents to type when booking, or a seasonal offer that comes off the fare on its own. Choose who it is for, when it runs and how often
         it can be used, and switch it on or off whenever you like. The discount comes out of KidRide's share of the fare, so the driver is always paid in full. A ride
-        gets one discount: a parent on a monthly plan gets whichever is larger.
+        gets one promotion.
       </p>
 
       {list.unavailable && (
