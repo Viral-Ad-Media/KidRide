@@ -6,11 +6,13 @@ import { LiveMap, RouteInfo } from '../components/LiveMap';
 import { MapScreen } from '../components/MapScreen';
 import { Button, ConfirmModal } from '../components/UIComponents';
 import { RatingBadge, useDriverRating } from '../components/Ratings';
+import { PushPrompt } from '../components/AlertBanners';
 import { SafetyAlertNote, SosButton } from '../components/SafetyActions';
 import { useRide } from '../contexts/RideContext';
 import { useAuth } from '../contexts/AuthContext';
 import { apiRequest, getStoredToken } from '../services/api';
 import { RideStatus } from '../types';
+import { rideChildNames } from '../utils/rideData';
 
 // Tracking, the way DoorDash and Uber do it: a status stepper, one headline
 // that says what is happening and how long it will take, the driver card
@@ -74,8 +76,8 @@ export const LiveTracking = () => {
 
   const status = activeRide.status;
   const driver = activeRide.driver;
-  const child = user?.children?.find((item) => item.id === activeRide.childId);
-  const childName = child?.name.split(' ')[0] || 'Your child';
+  const childName = rideChildNames(activeRide, user?.children) || 'Your child';
+  const several = (activeRide.childIds?.length || 1) > 1;
   const driverFirst = driver?.name.split(' ')[0] || 'Your driver';
   const searching = [RideStatus.REQUESTED, RideStatus.SEARCHING_DRIVER].includes(status);
   const onBoard = status === RideStatus.IN_PROGRESS;
@@ -87,10 +89,10 @@ export const LiveTracking = () => {
   const vehicleLine = [vehicle?.color, vehicle?.make, vehicle?.model].filter(Boolean).join(' ');
 
   const headline = status === RideStatus.CANCELLED ? 'This ride was cancelled'
-    : status === RideStatus.COMPLETED ? `${childName} has arrived`
+    : status === RideStatus.COMPLETED ? `${childName} ${several ? 'have' : 'has'} arrived`
     : searching ? 'Finding a verified driver nearby'
     : arrived ? `${driverFirst} is at the pickup`
-    : onBoard ? (eta ? `${childName} arrives in ${eta}` : `${childName} is in the car`)
+    : onBoard ? (eta ? `${childName} arrives in ${eta}` : `${childName} ${several ? 'are' : 'is'} in the car`)
     : eta ? `${driverFirst} arriving in ${eta}` : `${driverFirst} is on the way`;
   const subline = searching
     ? (activeRide.nearbyDrivers === 0 ? 'No drivers right next to the pickup yet; open to all drivers.' : typeof activeRide.nearbyDrivers === 'number' ? `${activeRide.nearbyDrivers} driver${activeRide.nearbyDrivers === 1 ? '' : 's'} near the pickup` : 'Your request is with nearby drivers.')
@@ -136,6 +138,7 @@ export const LiveTracking = () => {
         {(syncError || actionError) && <p className="mt-2 text-label text-warning">{actionError || syncError}</p>}
       </div>
       {!finished && <SafetyAlertNote alert={activeRide.safetyAlert} driverName={driverFirst} />}
+      {!finished && <PushPrompt />}
 
       {driver ? (
         <div className="rounded-card border border-line bg-white p-4">
@@ -171,7 +174,7 @@ export const LiveTracking = () => {
       <div className="flex items-center justify-between rounded-card bg-accent/15 px-4 py-3">
         <span>
           <span className="block text-caption font-semibold text-muted">Trip code{activeRide.tripCodeVerified ? ' · checked' : ''}</span>
-          <span className="block text-caption text-muted">{activeRide.tripCodeVerified ? `${driverFirst} entered the right code` : `Give it to ${driverFirst} at pickup; they say the safe word`}</span>
+          <span className="block text-caption text-muted">{activeRide.tripCodeVerified ? `${driverFirst} entered the right code` : `Give it to ${driver ? driverFirst : 'your driver'} at pickup; they say the safe word`}</span>
         </span>
         <span className="text-right">
           <span className="block text-title font-extrabold tabular-nums tracking-wider">{activeRide.tripCode || '····'}</span>
@@ -182,7 +185,7 @@ export const LiveTracking = () => {
       {!onBoard && !finished && (
         <button type="button" onClick={() => setConfirmingCancel(true)} className="w-full text-center text-label font-semibold text-danger">Cancel ride</button>
       )}
-      {finished && <Button fullWidth onClick={() => navigate(status === RideStatus.COMPLETED ? '/rides' : '/dashboard')}>{status === RideStatus.COMPLETED ? 'Rate the ride' : 'Back to home'}</Button>}
+      {finished && <Button fullWidth onClick={() => navigate(status === RideStatus.COMPLETED ? `/rides?tab=past&rate=${activeRide.id}` : '/dashboard')}>{status === RideStatus.COMPLETED ? 'Rate the ride' : 'Back to home'}</Button>}
 
       <ConfirmModal open={confirmingCancel} title="Cancel this ride?" body={`The trip will be cancelled for you and the driver. ${feeNote}`} confirmLabel="Cancel ride" tone="danger" busy={cancelling} onConfirm={() => void confirmCancel()} onClose={() => setConfirmingCancel(false)} />
     </div>

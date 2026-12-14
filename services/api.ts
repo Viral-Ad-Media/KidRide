@@ -59,8 +59,13 @@ const getDefaultApiBaseUrl = (): string => {
   return DEPLOYED_API_BASE_URL;
 };
 
+// The localStorage override is a developer tool: it is ignored on the live site
+// so a stray value can never point real users at another server.
+const isLocalHost = () => typeof window !== 'undefined'
+  && ['localhost', '127.0.0.1'].includes(window.location.hostname);
+
 export const getApiBaseUrl = (): string => {
-  const configured = typeof window === 'undefined'
+  const configured = typeof window === 'undefined' || !(import.meta.env.DEV || isLocalHost())
     ? null
     : window.localStorage.getItem('kidride_api_base_url');
 
@@ -186,7 +191,7 @@ export const fetchDriverSummary = async (token: string): Promise<DriverSummary> 
   };
 };
 
-/** Invalidates every token issued to this account; failures are non-fatal for logout. */
+/** Tells the server this device logged out (other devices stay signed in); failures are non-fatal for logout. */
 export const revokeSession = async (token: string): Promise<void> => {
   await apiRequest('/auth/logout', { method: 'POST', token });
 };
@@ -216,8 +221,10 @@ const mapVehicle = (raw: unknown): VehicleDetails | undefined => {
   const mappedVehicle: VehicleDetails = {
     make: typeof vehicle.make === 'string' ? vehicle.make : undefined,
     model: typeof vehicle.model === 'string' ? vehicle.model : undefined,
+    year: typeof vehicle.year === 'string' || typeof vehicle.year === 'number' ? String(vehicle.year) : undefined,
     color: typeof vehicle.color === 'string' ? vehicle.color : undefined,
-    plate: typeof vehicle.plate === 'string' ? vehicle.plate : undefined
+    plate: typeof vehicle.plate === 'string' ? vehicle.plate : undefined,
+    vin: typeof vehicle.vin === 'string' ? vehicle.vin : undefined
   };
 
   return Object.values(mappedVehicle).some(Boolean) ? mappedVehicle : undefined;
@@ -302,7 +309,7 @@ const formatPickupTime = (value: unknown): string => {
   return Number.isNaN(parsedDate.getTime()) ? new Date().toLocaleTimeString() : parsedDate.toLocaleString();
 };
 
-const SAFETY_ALERTS: SafetyAlert[] = ['sos', 'trip_code', 'off_route', 'stalled'];
+const SAFETY_ALERTS: SafetyAlert[] = ['sos', 'trip_code', 'off_route', 'stalled', 'overshoot', 'frequent_stops', 'gps_jump'];
 
 export const mapRide = (raw: unknown): Ride => {
   const ride = (raw || {}) as Record<string, unknown>;
@@ -324,9 +331,17 @@ export const mapRide = (raw: unknown): Ride => {
       ? String(rawChild._id)
       : '';
 
+  const childIds = Array.isArray(ride.childIds) ? ride.childIds.filter((id): id is string => typeof id === 'string') : [];
+  const rideChildren = Array.isArray(ride.children)
+    ? (ride.children as Record<string, unknown>[]).filter((item) => item && typeof item.id === 'string').map((item) => ({ id: String(item.id), name: typeof item.name === 'string' ? item.name : '', age: typeof item.age === 'number' ? item.age : null }))
+    : [];
+
   return {
     id: rideId ? String(rideId) : `ride-${Date.now()}`,
     childId,
+    childIds: childIds.length ? childIds : childId ? [childId] : [],
+    children: rideChildren,
+    childCount: typeof ride.childCount === 'number' ? ride.childCount : Math.max(1, childIds.length),
     driverId,
     driver,
     pickupLocation: typeof ride.pickupLocation === 'string' ? ride.pickupLocation : '',
@@ -342,9 +357,12 @@ export const mapRide = (raw: unknown): Ride => {
     tripCode: typeof ride.tripCode === 'string' ? ride.tripCode : '',
     safeWord: typeof ride.safeWord === 'string' ? ride.safeWord : '',
     rating: ride.rating && typeof ride.rating === 'object' ? ride.rating as Ride['rating'] : null,
+    canRate: ride.canRate === true,
     pickupCoords: ride.pickupCoords && typeof ride.pickupCoords === 'object' ? ride.pickupCoords as Ride['pickupCoords'] : null,
     dispatchState: ride.dispatchState === 'targeted' ? 'targeted' : 'open',
     isScheduled: ride.isScheduled === true,
+    seriesId: typeof ride.seriesId === 'string' ? ride.seriesId : null,
+    seriesDate: typeof ride.seriesDate === 'string' ? ride.seriesDate : null,
     scheduleState: typeof ride.scheduleState === 'string' && SCHEDULE_STATES.includes(ride.scheduleState as ScheduleState) ? ride.scheduleState as ScheduleState : null,
     offerExpiresAt: typeof ride.offerExpiresAt === 'string' ? ride.offerExpiresAt : null,
     nearbyDrivers: ride.dispatch && typeof (ride.dispatch as { nearbyDrivers?: unknown }).nearbyDrivers === 'number' ? (ride.dispatch as { nearbyDrivers: number }).nearbyDrivers : null,
@@ -355,6 +373,7 @@ export const mapRide = (raw: unknown): Ride => {
     safetyAlert: typeof ride.safetyAlert === 'string' && SAFETY_ALERTS.includes(ride.safetyAlert as SafetyAlert) ? ride.safetyAlert as SafetyAlert : null,
     safetyAlertAt: typeof ride.safetyAlertAt === 'string' ? ride.safetyAlertAt : null,
     cancelReason: ride.cancelReason === 'no_show' ? 'no_show' : null,
+    payment: ride.payment && typeof ride.payment === 'object' ? ride.payment as Ride['payment'] : null,
     serviceType: validServiceTypes.has(rawServiceType)
       ? (rawServiceType as ServiceType)
       : ServiceType.PICKUP

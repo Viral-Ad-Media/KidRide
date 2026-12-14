@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button, Input, FileUpload, CameraCapture, VerificationPhotos } from '../components/UIComponents';
 import { ArrowLeft, Car, ShieldCheck, CheckCircle, AlertCircle, Home } from 'lucide-react';
 import { getDefaultRouteForUser, useAuth } from '../contexts/AuthContext';
-import { ApiError } from '../services/api';
+import { ApiError, apiRequest, getStoredToken } from '../services/api';
 import { uploadVerification } from '../services/verification';
 import { DriverApplicationStatus } from '../components/DriverApplicationStatus';
 import { UserRole } from '../types';
+import { lookupVin, normalizeVin, validVin, vinError } from '../services/vin';
 
 export const DriverSignup = () => {
   const navigate = useNavigate();
@@ -19,6 +20,10 @@ export const DriverSignup = () => {
   const [statusNote, setStatusNote] = useState<string | null>(null);
   const [checkingStatus, setCheckingStatus] = useState(false);
 
+  const [acceptTerms, setAcceptTerms] = useState(false);
+  // The answer of the last VIN lookup: what was found, or why nothing was.
+  const [vinResult, setVinResult] = useState<{ found: boolean; message: string } | null>(null);
+  const [vinLoading, setVinLoading] = useState(false);
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -29,11 +34,36 @@ export const DriverSignup = () => {
     year: '',
     color: '',
     plate: '',
+    vin: '',
+    licenseExpiresOn: '',
+    insuranceExpiresOn: '',
     licenseDoc: null as File | null,
     insuranceDoc: null as File | null,
     registrationDoc: null as File | null,
+    carFront: null as File | null,
+    carBack: null as File | null,
+    carSide: null as File | null,
+    carPlate: null as File | null,
     verificationPhotos: null as VerificationPhotos | null
   });
+
+  // After a rejection: documents the admin accepted carry over, and the ones to send again come with a note.
+  const [approvedDocs, setApprovedDocs] = useState<string[]>([]);
+  const [reupload, setReupload] = useState<{ kind: string; label: string; note: string | null }[]>([]);
+  useEffect(() => {
+    if (user?.role !== UserRole.DRIVER || user.driverApplicationStatus !== 'rejected') return;
+    let active = true;
+    apiRequest<{ approvedDocuments?: string[]; reupload?: { kind: string; label: string; note: string | null }[] }>('/users/driver-application', { token: getStoredToken() })
+      .then((info) => { if (active) { setApprovedDocs(info.approvedDocuments || []); setReupload(info.reupload || []); } })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [user?.role, user?.driverApplicationStatus]);
+  const accepted = (kind: string) => approvedDocs.includes(kind);
+  const facesAccepted = ['photo_front', 'photo_left', 'photo_right'].every(accepted);
+  const reuploadNote = (kind: string) => {
+    const item = reupload.find((entry) => entry.kind === kind);
+    return item ? `Please upload again${item.note ? `: ${item.note}` : '.'}` : null;
+  };
 
   useEffect(() => {
     if (!user) {
@@ -50,10 +80,12 @@ export const DriverSignup = () => {
       model: current.model || user.vehicle?.model || '',
       year: current.year || user.vehicle?.year || '',
       color: current.color || user.vehicle?.color || '',
-      plate: current.plate || user.vehicle?.plate || ''
+      plate: current.plate || user.vehicle?.plate || '',
+      vin: current.vin || user.vehicle?.vin || ''
     }));
   }, [user]);
 
+  const today = new Date().toISOString().slice(0, 10);
   const isStep1Valid =
     formData.phone.trim() !== '' &&
     (!requiresAccountCreation ||
@@ -64,20 +96,42 @@ export const DriverSignup = () => {
       ));
 
   const isStep2Valid =
+    validVin(formData.vin) &&
     formData.make.trim() !== '' &&
     formData.model.trim() !== '' &&
     formData.year.trim() !== '' &&
     formData.color.trim() !== '' &&
-    formData.plate.trim() !== '';
+    formData.plate.trim() !== '' &&
+    formData.licenseExpiresOn > today &&
+    formData.insuranceExpiresOn > today;
 
+  const DOC_FIELDS = [
+    ['license', 'licenseDoc'], ['insurance', 'insuranceDoc'], ['registration', 'registrationDoc'],
+    ['car_front', 'carFront'], ['car_back', 'carBack'], ['car_side', 'carSide'], ['car_plate', 'carPlate']
+  ] as const;
   const isStep3Valid =
-    formData.licenseDoc !== null &&
-    formData.insuranceDoc !== null &&
-    formData.registrationDoc !== null &&
-    formData.verificationPhotos !== null;
+    DOC_FIELDS.every(([kind, field]) => accepted(kind) || formData[field] !== null) &&
+    (facesAccepted || formData.verificationPhotos !== null) &&
+    (!requiresAccountCreation || acceptTerms);
 
   const handleInputChange = (field: keyof typeof formData, value: string) => {
     setFormData((current) => ({ ...current, [field]: value }));
+  };
+
+  // Fills in make, model and year from the VIN; the driver can still change them.
+  const handleVinLookup = async () => {
+    setVinLoading(true);
+    setVinResult(null);
+    try {
+      const car = await lookupVin(formData.vin);
+      setFormData((current) => ({ ...current, make: car.make, model: car.model || current.model, year: car.year }));
+      const body = car.bodyClass ? `, ${car.bodyClass.toLowerCase()}` : '';
+      setVinResult({ found: true, message: `Found a ${car.year} ${car.make} ${car.model}${body}. Check the details below.` });
+    } catch (lookupError) {
+      setVinResult({ found: false, message: lookupError instanceof Error ? lookupError.message : 'The VIN lookup did not work. Type the car details in yourself.' });
+    } finally {
+      setVinLoading(false);
+    }
   };
 
   const handleFileSelect = (field: keyof typeof formData, file: File) => {
@@ -119,7 +173,8 @@ export const DriverSignup = () => {
           name: formData.fullName,
           email: formData.email,
           password: formData.password,
-          role: UserRole.DRIVER
+          role: UserRole.DRIVER,
+          acceptTerms
         });
 
         if (!registeredUser) {
@@ -130,17 +185,23 @@ export const DriverSignup = () => {
       }
 
       const documents: Record<string, string> = {};
-      const files = { license: formData.licenseDoc!, insurance: formData.insuranceDoc!, registration: formData.registrationDoc!, photo_front: formData.verificationPhotos!.front, photo_left: formData.verificationPhotos!.left, photo_right: formData.verificationPhotos!.right };
+      // Only new uploads are sent; documents already accepted are kept by the server.
+      const files: Record<string, File | string> = {};
+      for (const [kind, field] of DOC_FIELDS) { const file = formData[field]; if (file) files[kind] = file; }
+      if (formData.verificationPhotos) Object.assign(files, { photo_front: formData.verificationPhotos.front, photo_left: formData.verificationPhotos.left, photo_right: formData.verificationPhotos.right });
       for (const [kind, file] of Object.entries(files)) documents[kind] = await uploadVerification(kind, file);
       await submitDriverApplication({
         documents,
         phone: formData.phone,
+        licenseExpiresOn: formData.licenseExpiresOn,
+        insuranceExpiresOn: formData.insuranceExpiresOn,
         vehicle: {
           make: formData.make,
           model: formData.model,
           year: formData.year,
           color: formData.color,
-          plate: formData.plate
+          plate: formData.plate,
+          vin: normalizeVin(formData.vin)
         }
       });
 
@@ -343,6 +404,37 @@ export const DriverSignup = () => {
             </div>
 
             <div className="space-y-4">
+              <div>
+                <div className="flex items-end gap-3">
+                  <Input
+                    label="VIN"
+                    placeholder="17 letters and numbers"
+                    value={formData.vin}
+                    maxLength={17}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={!!vinError(formData.vin)}
+                    aria-describedby="vin-help"
+                    className="font-mono uppercase"
+                    onChange={(event) => {
+                      handleInputChange('vin', normalizeVin(event.target.value).slice(0, 17));
+                      setVinResult(null);
+                    }}
+                  />
+                  <Button type="button" variant="secondary" className="mb-4 shrink-0" disabled={!validVin(formData.vin) || vinLoading} onClick={() => void handleVinLookup()}>
+                    {vinLoading ? 'Looking up…' : 'Look up'}
+                  </Button>
+                </div>
+                <p id="vin-help" className={`-mt-2 text-xs ${vinError(formData.vin) ? 'text-danger' : 'text-muted'}`}>
+                  {vinError(formData.vin) || 'On your registration, insurance card or the driver-side dashboard.'}
+                </p>
+                {vinResult && (
+                  <p role="status" className={`mt-3 rounded-2xl px-4 py-3 text-sm ${vinResult.found ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>
+                    {vinResult.message}
+                  </p>
+                )}
+              </div>
               <Input
                 label="Vehicle Make"
                 placeholder="e.g. Toyota"
@@ -375,6 +467,23 @@ export const DriverSignup = () => {
                 value={formData.plate}
                 onChange={(event) => handleInputChange('plate', event.target.value)}
               />
+              <div className="grid grid-cols-2 gap-4">
+                <Input
+                  label="Licence expires"
+                  type="date"
+                  min={today}
+                  value={formData.licenseExpiresOn}
+                  onChange={(event) => handleInputChange('licenseExpiresOn', event.target.value)}
+                />
+                <Input
+                  label="Insurance expires"
+                  type="date"
+                  min={today}
+                  value={formData.insuranceExpiresOn}
+                  onChange={(event) => handleInputChange('insuranceExpiresOn', event.target.value)}
+                />
+              </div>
+              <p className="text-xs text-muted">We will remind you to send new photos before either expires.</p>
             </div>
 
             {error && (
@@ -390,7 +499,7 @@ export const DriverSignup = () => {
               {!isStep2Valid && (
                 <p className="text-center text-xs text-red-400 mt-2 flex items-center justify-center gap-1">
                   <AlertCircle size={12} />
-                  All vehicle fields are required
+                  A valid VIN, all vehicle fields and future expiry dates are required
                 </p>
               )}
             </div>
@@ -408,35 +517,62 @@ export const DriverSignup = () => {
             </div>
 
             <div className="space-y-4">
-              <FileUpload
-                label="Driver&apos;s License (Front)"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                onFileSelect={(file) => handleFileSelect('licenseDoc', file)}
-              />
-              <FileUpload
-                label="Vehicle Insurance"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                onFileSelect={(file) => handleFileSelect('insuranceDoc', file)}
-              />
-              <FileUpload
-                label="Vehicle Registration"
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                onFileSelect={(file) => handleFileSelect('registrationDoc', file)}
-              />
+              {reupload.length > 0 && (
+                <div role="alert" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  KidRide asked you to upload again: {reupload.map((item) => item.label).join(', ')}. Everything else you sent was accepted.
+                </div>
+              )}
+              {([
+                ['license', 'licenseDoc', 'Driver\'s License (Front)', 'image/jpeg,image/png,image/webp,application/pdf'],
+                ['insurance', 'insuranceDoc', 'Vehicle Insurance', 'image/jpeg,image/png,image/webp,application/pdf'],
+                ['registration', 'registrationDoc', 'Vehicle Registration', 'image/jpeg,image/png,image/webp,application/pdf'],
+                ['car_front', 'carFront', 'Car photo: front', 'image/jpeg,image/png,image/webp'],
+                ['car_back', 'carBack', 'Car photo: back', 'image/jpeg,image/png,image/webp'],
+                ['car_side', 'carSide', 'Car photo: side', 'image/jpeg,image/png,image/webp'],
+                ['car_plate', 'carPlate', 'Licence plate (close up, readable)', 'image/jpeg,image/png,image/webp']
+              ] as const).map(([kind, field, label, accept]) => (
+                accepted(kind) ? (
+                  <p key={kind} className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700"><CheckCircle size={16} /> {label}: accepted, no need to upload again</p>
+                ) : (
+                  <div key={kind}>
+                    <FileUpload label={label} accept={accept} onFileSelect={(file) => handleFileSelect(field, file)} />
+                    {reuploadNote(kind) && <p className="-mt-2 mb-2 text-xs font-medium text-amber-700">{reuploadNote(kind)}</p>}
+                  </div>
+                )
+              ))}
 
               <div className="border-t border-gray-100 pt-4">
-                <CameraCapture onCapture={handlePhotosCaptured} />
-                {formData.verificationPhotos && (
-                  <p className="text-center text-xs text-green-600 mt-2 flex items-center justify-center gap-1 font-medium">
-                    <CheckCircle size={12} />
-                    3D photos captured
-                  </p>
+                {facesAccepted ? (
+                  <p className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700"><CheckCircle size={16} /> Face photos and selfie: accepted</p>
+                ) : (
+                  <>
+                    <p className="mb-2 text-sm font-semibold text-gray-700">Selfie and face photos</p>
+                    {['photo_front', 'photo_left', 'photo_right'].map((kind) => reuploadNote(kind) && <p key={kind} className="mb-2 text-xs font-medium text-amber-700">{reuploadNote(kind)}</p>)}
+                    <CameraCapture onCapture={handlePhotosCaptured} />
+                    {formData.verificationPhotos && (
+                      <p className="text-center text-xs text-green-600 mt-2 flex items-center justify-center gap-1 font-medium">
+                        <CheckCircle size={12} />
+                        3D photos captured
+                      </p>
+                    )}
+                  </>
                 )}
               </div>
 
               <div className="bg-gray-50 p-4 rounded-xl text-sm text-gray-600">
                 <p>By submitting, you consent to manual document review. Approval requires the operator to complete their verification process.</p>
               </div>
+
+              {requiresAccountCreation && (
+                <label className="flex items-start gap-3 text-sm text-gray-600">
+                  <input type="checkbox" checked={acceptTerms} onChange={(event) => setAcceptTerms(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-deep" />
+                  <span>
+                    I am 18 or over and agree to the{' '}
+                    <Link to="/terms" target="_blank" className="font-semibold text-brand-deep hover:underline">Terms of Service</Link>{' '}and{' '}
+                    <Link to="/privacy" target="_blank" className="font-semibold text-brand-deep hover:underline">Privacy Policy</Link>, including identity, document and background checks.
+                  </span>
+                </label>
+              )}
             </div>
 
             {error && (
