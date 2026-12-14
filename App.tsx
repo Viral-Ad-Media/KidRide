@@ -32,7 +32,6 @@ import {
 } from './pages/Marketing';
 import { AdminApplications, AdminDrivers, AdminParents, AdminRides } from './pages/Admin';
 import { AdminPricing } from './pages/AdminPricing';
-import { Plans } from './pages/Plans';
 import { AdminSafety } from './pages/AdminSafety';
 import { AdminPromotions } from './pages/AdminPromotions';
 import { AdminVerification } from './pages/AdminVerification';
@@ -213,7 +212,6 @@ const AppRoutes = () => (
           </ProtectedRoute>
         }
       />
-      <Route path="/plans" element={<ProtectedRoute roles={[UserRole.PARENT]}><Plans /></ProtectedRoute>} />
       <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
       <Route
         path="/profile/notifications"

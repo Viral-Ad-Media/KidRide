@@ -60,7 +60,6 @@ const pageTitles: Record<string, string> = {
   '/admin/pricing': 'Pricing',
   '/admin/safety': 'Safety',
   '/admin/promotions': 'Promotions',
-  '/plans': 'Monthly plans',
   '/earnings': 'Earnings',
   '/driver-verification': 'Verification',
   '/admin/verification': 'Verification'
