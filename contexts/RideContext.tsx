@@ -1,8 +1,18 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Ride, RideStatus, UserRole } from '../types';
 import { useAuth } from './AuthContext';
-import { apiRequest, getStoredToken, mapRide } from '../services/api';
+import { ApiError, apiRequest, getStoredToken, mapRide } from '../services/api';
 import { watchSharedPosition } from '../services/sharedPosition';
+
+// A random id for this phone or browser, so going online from a new device can ask for a face check.
+const DEVICE_KEY = 'kidride_device_id';
+const readDeviceId = () => {
+  try {
+    let id = window.localStorage.getItem(DEVICE_KEY);
+    if (!id) { id = crypto.randomUUID(); window.localStorage.setItem(DEVICE_KEY, id); }
+    return id;
+  } catch { return undefined; }
+};
 
 interface RideContextType {
   activeRide: Ride | null;
@@ -19,6 +29,12 @@ interface RideContextType {
   refreshActiveRide: () => Promise<void>;
   /** Driver availability; offers are only fetched while online. Remembered per browser. */
   isOnline: boolean;
+  /** The server refused Online: the driver has verification checks to finish. */
+  verificationRequired: boolean;
+  /** The server has confirmed this driver is online (false while connecting or after a failure). */
+  onlineConfirmed: boolean;
+  /** Why the driver was put back offline, when it was not their choice. */
+  presenceNotice: string | null;
   setIsOnline: (online: boolean) => void;
 }
 const ONLINE_STORAGE_KEY = 'kidride_driver_online';
@@ -44,6 +60,9 @@ export const RideProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshing = useRef(false);
   const approved = user?.role === UserRole.DRIVER && user.isVerifiedDriver && user.driverApplicationStatus === 'approved';
   const [isOnline, setIsOnlineState] = useState(readOnline);
+  const [verificationRequired, setVerificationRequired] = useState(false);
+  const [onlineConfirmed, setOnlineConfirmed] = useState(false);
+  const [presenceNotice, setPresenceNotice] = useState<string | null>(null);
   const online = useRef(isOnline);
 
   const refreshActiveRide = async () => {
@@ -76,7 +95,13 @@ export const RideProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setSyncError(null);
     if (!user || isHydrating) return;
     void refreshActiveRide();
-    const interval = setInterval(() => void refreshActiveRide(), user?.role === UserRole.DRIVER ? DRIVER_POLL_MS : PARENT_POLL_MS);
+    // Parents' tabs in the background poll less (every 4th tick); drivers keep polling for offers.
+    let tick = 0;
+    const interval = setInterval(() => {
+      tick += 1;
+      if (user?.role !== UserRole.DRIVER && document.hidden && tick % 4 !== 0) return;
+      void refreshActiveRide();
+    }, user?.role === UserRole.DRIVER ? DRIVER_POLL_MS : PARENT_POLL_MS);
     return () => { generation.current += 1; clearInterval(interval); };
   }, [user?.id, user?.role, user?.isVerifiedDriver, user?.driverApplicationStatus, isHydrating]);
 
@@ -104,10 +129,22 @@ export const RideProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const token = getStoredToken();
       if (!token) return;
       const heading = position?.coords.heading;
+      const deviceId = readDeviceId();
       const body = position
-        ? { online: true, latitude: position.coords.latitude, longitude: position.coords.longitude, heading: typeof heading === 'number' && Number.isFinite(heading) ? heading : null }
-        : { online: true };
-      void apiRequest('/users/me/presence', { method: 'PUT', token, body }).catch(() => undefined);
+        ? { online: true, deviceId, latitude: position.coords.latitude, longitude: position.coords.longitude, heading: typeof heading === 'number' && Number.isFinite(heading) ? heading : null }
+        : { online: true, deviceId };
+      void apiRequest('/users/me/presence', { method: 'PUT', token, body }).then(() => { setVerificationRequired(false); setOnlineConfirmed(true); setPresenceNotice(null); }).catch((error) => {
+        // Fail closed: the app only says "online" after the server confirms it.
+        setOnlineConfirmed(false);
+        if (!(error instanceof ApiError) || error.status === 429) return; // no connection or busy: keep trying
+        const code = (error.data as { code?: string } | null)?.code;
+        // An open verification check keeps the driver offline until it is done.
+        if (code === 'verification_required') setVerificationRequired(true);
+        else setPresenceNotice(error.message || 'We could not put you online. Try again in a minute.');
+        setIsOnlineState(false);
+        online.current = false;
+        try { window.localStorage.setItem(ONLINE_STORAGE_KEY, 'false'); } catch { /* not persisted */ }
+      });
     };
     beat();
     const interval = setInterval(beat, PRESENCE_INTERVAL_MS);
@@ -116,6 +153,8 @@ export const RideProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const setIsOnline = (next: boolean) => {
     online.current = next;
+    setOnlineConfirmed(false);
+    if (next) setPresenceNotice(null);
     setIsOnlineState(next);
     if (!next && approved) {
       const token = getStoredToken();
@@ -126,7 +165,7 @@ export const RideProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // Going offline drops an unaccepted offer; an accepted trip stays.
     else setActiveRide((ride) => ride && [RideStatus.REQUESTED, RideStatus.SEARCHING_DRIVER].includes(ride.status) ? null : ride);
   };
-  const requestRide = (ride: Ride) => mutate('/rides/request', { childId: ride.childId, pickup: ride.pickupLocation, dropoff: ride.dropoffLocation, pickupTime: ride.pickupTime, serviceType: ride.serviceType, quoteToken: ride.quoteToken, stayMinutes: ride.stayMinutes, pickupCoords: ride.pickupCoords, dropoffCoords: ride.dropoffCoords });
+  const requestRide = (ride: Ride) => mutate('/rides/request', { childId: ride.childId, childIds: ride.childIds, pickup: ride.pickupLocation, dropoff: ride.dropoffLocation, pickupTime: ride.pickupTime, serviceType: ride.serviceType, quoteToken: ride.quoteToken, stayMinutes: ride.stayMinutes, pickupCoords: ride.pickupCoords, dropoffCoords: ride.dropoffCoords });
   const updateRideStatus = async (status: RideStatus, tripCode?: string) => {
     if (!activeRide) throw new Error('No active trip.');
     const accepting = status === RideStatus.DRIVER_ASSIGNED && [RideStatus.REQUESTED, RideStatus.SEARCHING_DRIVER].includes(activeRide.status);
@@ -140,7 +179,7 @@ export const RideProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await mutate(`/rides/${activeRide.id}/decline`, undefined, true);
     await refreshActiveRide();
   };
-  return <RideContext.Provider value={{ activeRide, syncError, requestRide, updateRideStatus, markNoShow, cancelRide, declineRideRequest, acceptRide, refreshActiveRide, isOnline, setIsOnline }}>{children}</RideContext.Provider>;
+  return <RideContext.Provider value={{ activeRide, syncError, requestRide, updateRideStatus, markNoShow, cancelRide, declineRideRequest, acceptRide, refreshActiveRide, isOnline, setIsOnline, verificationRequired, onlineConfirmed, presenceNotice }}>{children}</RideContext.Provider>;
 };
 export const useRide = () => {
   const context = useContext(RideContext);

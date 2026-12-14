@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { PublicSiteLayout } from '../components/PublicSite';
+import { PrivacyContent, TermsContent } from '../legal/LegalContent';
 import type { LucideIcon } from 'lucide-react';
 import {
   ArrowLeft,
@@ -199,31 +200,31 @@ export const ContactPage = () => (
     icon={Mail}
     eyebrow="Contact"
     title="Reach the KidRide team."
-    description="Public support channels are still being finalized, so this page reflects only the contact paths that are actually available in this build."
+    description="How to reach us about your account, a ride, or a safety concern."
   >
     <div className="grid gap-4 sm:grid-cols-2">
       <ContactCard icon={Mail} title="Account Support">
-        <p>Direct support email is not published yet.</p>
-        <p className="mt-1">Use the Help page and in-app guidance after sign-in for current support instructions.</p>
+        <p>Signed in? Open Help in the app for answers about rides, payments and your account.</p>
+        <p className="mt-1">Questions about a specific ride go fastest from that ride's page.</p>
       </ContactCard>
       <ContactCard icon={PhoneCall} title="Urgent Help">
-        <p>Emergency dispatch is not handled inside this app build.</p>
-        <p className="mt-1">Call local emergency services directly if you need immediate help.</p>
+        <p>In an emergency, call your local emergency number first.</p>
+        <p className="mt-1">During a ride, the SOS button alerts the KidRide safety team straight away.</p>
       </ContactCard>
       <ContactCard icon={MapPin} title="Operations">
-        <p>Mailing details are not published yet.</p>
-        <p className="mt-1">Check back once operations contact information is configured.</p>
+        <p>Our safety team reviews every SOS and trip alert.</p>
+        <p className="mt-1">Drivers are approved only after their documents are checked.</p>
       </ContactCard>
       <ContactCard icon={Clock3} title="Response Timing">
-        <p>Response targets have not been announced for this build.</p>
-        <p className="mt-1">Support availability may vary while channels are still being set up.</p>
+        <p>Safety alerts are handled first, as they come in.</p>
+        <p className="mt-1">Other questions are answered as soon as we can, usually within one business day.</p>
       </ContactCard>
     </div>
 
     <Section title="How to get help right now">
-      <p>If you cannot access your account, start from the Help page and confirm the frontend can reach the configured backend API.</p>
+      <p>If you cannot sign in, check your connection and that you are using the email you signed up with, then try again.</p>
       <p>For urgent safety concerns, do not wait on in-app tools. Use local emergency services and your own emergency contacts directly.</p>
-      <p>For deployment troubleshooting, include your frontend origin and API base URL so environment issues can be diagnosed faster.</p>
+      <p>When you contact us about a problem, tell us roughly when it happened and which ride it was about, so we can find it quickly.</p>
     </Section>
   </PublicPageShell>
 );
@@ -232,27 +233,10 @@ export const PrivacyPage = () => (
   <PublicPageShell
     icon={Lock}
     eyebrow="Privacy Policy"
-    title="How KidRide handles account and ride information."
-    description="This privacy page explains the kinds of information the app stores, why it is used, and what expectations users should have around session and ride data."
+    title="How KidRide looks after your family's information."
+    description="What we collect, including children's details and location during rides, why we use it, how long we keep it and how to download or delete it."
   >
-    <Section title="Information we collect">
-      <p>KidRide stores account details such as name, email address, role, and authentication tokens needed to keep a user signed in.</p>
-      <p>The app may also store child profile details, driver application data, ride information, and profile metadata that supports the parent and driver experiences.</p>
-    </Section>
-
-    <Section title="How information is used">
-      <p>Account data is used to authenticate users, restore sessions, and determine whether the signed-in experience should follow the parent or driver path.</p>
-      <p>Ride and profile data is used to support booking, assignment, status updates, and safety-related visibility within the product.</p>
-    </Section>
-
-    <Section title="Storage and access">
-      <p>Authentication tokens and cached profile data are stored in browser local storage by the frontend so sessions can be restored across refreshes.</p>
-      <p>Protected backend routes require a bearer token. If the backend rejects a session, the frontend clears the cached token and profile data.</p>
-    </Section>
-
-    <Section title="Your choices">
-      <p>You can sign out at any time from the app menu. If you need assistance removing account data, contact support using the channels listed on the contact page.</p>
-    </Section>
+    <PrivacyContent />
   </PublicPageShell>
 );
 
@@ -260,26 +244,9 @@ export const TermsPage = () => (
   <PublicPageShell
     icon={FileText}
     eyebrow="Terms of Service"
-    title="The basic rules for using KidRide."
-    description="These terms set expectations for account creation, acceptable use, and the relationship between frontend behavior and backend services."
+    title="The rules for parents and drivers using KidRide."
+    description="Accounts, rides for children, driver responsibilities, safety features, fees and ending your account."
   >
-    <Section title="Using the service">
-      <p>Users are responsible for providing accurate account details during signup and for keeping login credentials secure.</p>
-      <p>Driver applicants are expected to submit complete and truthful verification information when using the application flow.</p>
-    </Section>
-
-    <Section title="Platform behavior">
-      <p>KidRide depends on backend services for authentication, ride operations, and profile persistence. Some features may be unavailable if those services are unreachable or misconfigured.</p>
-      <p>The app may restrict access to authenticated routes when no valid session is present, and it may clear stale session data when the backend rejects a token.</p>
-    </Section>
-
-    <Section title="Acceptable use">
-      <p>Do not misuse the platform, attempt to access data you are not authorized to view, or submit false driver information through the verification flow.</p>
-      <p>Use of the service is subject to review, suspension, or removal if activity creates safety, legal, or operational risk.</p>
-    </Section>
-
-    <Section title="Contact">
-      <p>Questions about these terms can be directed to the support channels on the contact page.</p>
-    </Section>
+    <TermsContent />
   </PublicPageShell>
 );

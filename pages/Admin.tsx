@@ -3,6 +3,7 @@ import { NavLink } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ExternalLink, FileText, Loader2, RefreshCw, X, XCircle } from 'lucide-react';
 import { ConfirmModal, Modal, StatusChip } from '../components/UIComponents';
 import { ScheduleChip } from '../components/UpcomingRides';
+import { AdminPaymentLine } from '../components/payments/AdminPaymentLine';
 import { ApiError, RideScope } from '../services/api';
 import {
   AdminRide,
@@ -26,14 +27,18 @@ import {
   fetchDriverApplicationDetail,
   fetchDriverApplications,
   reviewDriverApplication,
+  reviewDocument,
+  DocumentReview,
   RideIncident,
   fetchRideIncidents,
-  resolveRideIncidents
+  resolveRideIncidents,
+  DriverApplicationVehicle
 } from '../services/adminApi';
 import { SAFETY_ALERT_LABELS } from '../components/SafetyActions';
 import { RideStatus } from '../types';
 import { FareBreakdown } from '../components/FareBreakdown';
-import { formatRidePrice, rideEarnings } from '../utils/rideData';
+import { ChatRecordButton } from '../components/ChatRecordButton';
+import { formatRidePrice, rideChildNames, rideEarnings } from '../utils/rideData';
 
 const formatDate = (value?: string | null) => {
   if (!value) return 'Unknown';
@@ -52,7 +57,9 @@ export const AdminTabs = () => {
       <NavLink to="/admin/rides" className={cls}>Rides</NavLink>
       <NavLink to="/admin/live-map" className={cls}>Live map</NavLink>
       <NavLink to="/admin/pricing" className={cls}>Pricing</NavLink>
+      <NavLink to="/admin/promotions" className={cls}>Promotions</NavLink>
       <NavLink to="/admin/safety" className={cls}>Safety</NavLink>
+      <NavLink to="/admin/verification" className={cls}>Verification</NavLink>
     </div>
   );
 };
@@ -78,6 +85,8 @@ interface ConfirmState {
   title: string;
   body: React.ReactNode;
   confirmLabel: string;
+  // Shown on the button while the action runs, e.g. "Approving...".
+  busyLabel?: string;
   tone: 'danger' | 'primary';
   onConfirm: () => Promise<void>;
 }
@@ -111,6 +120,7 @@ const ConfirmDialog: React.FC<{ state: ConfirmState | null; onClose: () => void 
       title={state.title}
       body={state.body}
       confirmLabel={state.confirmLabel}
+      busyLabel={state.busyLabel}
       tone={state.tone}
       busy={busy}
       error={error}
@@ -126,13 +136,28 @@ const applicationTabs: ApplicationStatus[] = ['pending', 'approved', 'rejected']
 
 const isPdf = (url: string) => /\.pdf($|\?)/i.test(url.split('#')[0]) || /application%2Fpdf|content-type=application\/pdf/i.test(url);
 
-const DocumentTile: React.FC<{ docKey: DocumentKey; url?: string | null }> = ({ docKey, url }) => {
+const DocumentTile: React.FC<{ docKey: DocumentKey; url?: string | null; review?: DocumentReview; onDecide?: (status: 'approved' | 'reupload' | 'clear', note?: string) => Promise<void> }> = ({ docKey, url, review, onDecide }) => {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [tileError, setTileError] = useState<string | null>(null);
   const label = DOCUMENT_LABELS[docKey];
+  const decide = async (status: 'approved' | 'reupload' | 'clear', text?: string) => {
+    if (!onDecide) return;
+    setBusy(true); setTileError(null);
+    try { await onDecide(status, text); setAsking(false); setNote(''); }
+    catch (err) { setTileError(errorMessage(err, 'Could not save.')); }
+    finally { setBusy(false); }
+  };
+  const border = review?.status === 'approved' ? 'border-success' : review?.status === 'reupload' ? 'border-warning' : 'border-line';
   return (
-    <div className="rounded-card border border-line bg-surface-2 p-3">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+    <div className={`rounded-card border bg-surface-2 p-3 ${border}`}>
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
+        {review && <span className={`text-xs font-semibold ${review.status === 'approved' ? 'text-success' : 'text-warning'}`}>{review.status === 'approved' ? 'Accepted' : 'Upload again'}</span>}
+      </div>
       {!url ? (
         <p className="py-6 text-center text-sm text-muted">Not provided</p>
       ) : isPdf(url) || failed ? (
@@ -145,7 +170,42 @@ const DocumentTile: React.FC<{ docKey: DocumentKey; url?: string | null }> = ({ 
           <img src={url} alt={label} loading="lazy" onLoad={() => setLoaded(true)} onError={() => setFailed(true)} className="h-44 w-full rounded-xl bg-white object-contain" />
         </a>
       )}
+      {review?.status === 'reupload' && review.note && <p className="mt-2 text-xs text-warning">Note: {review.note}</p>}
+      {url && onDecide && (
+        asking ? (
+          <div className="mt-2 space-y-2">
+            <input value={note} maxLength={300} onChange={(event) => setNote(event.target.value)} placeholder="What to fix, e.g. blurry, expired" aria-label={`Note for ${label}`} className="w-full rounded-xl border border-line px-3 py-2 text-xs" />
+            <div className="flex gap-2">
+              <button type="button" disabled={busy} onClick={() => void decide('reupload', note.trim())} className="flex-1 rounded-full bg-warning/15 px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-50">Ask again</button>
+              <button type="button" disabled={busy} onClick={() => setAsking(false)} className="rounded-full px-3 py-1.5 text-xs font-semibold text-muted">Cancel</button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-2 flex gap-2">
+            {review?.status !== 'approved' && <button type="button" disabled={busy} onClick={() => void decide('approved')} className="flex-1 rounded-full bg-success/10 px-3 py-1.5 text-xs font-semibold text-success disabled:opacity-50">Looks good</button>}
+            {review?.status !== 'reupload' && <button type="button" disabled={busy} onClick={() => setAsking(true)} className="flex-1 rounded-full bg-warning/15 px-3 py-1.5 text-xs font-semibold text-ink disabled:opacity-50">Ask to upload again</button>}
+            {review && <button type="button" disabled={busy} onClick={() => void decide('clear')} className="rounded-full px-3 py-1.5 text-xs font-semibold text-muted">Undo</button>}
+          </div>
+        )
+      )}
+      {tileError && <p className="mt-1 text-xs text-danger">{tileError}</p>}
     </div>
+  );
+};
+
+/** What the free US VIN database said about the car, next to what the driver typed. */
+const VinLine: React.FC<{ vehicle: DriverApplicationVehicle }> = ({ vehicle }) => {
+  if (!vehicle.vin) return <p className="mt-1 text-sm text-warning">No VIN given. Check the registration photo by hand.</p>;
+  const check = vehicle.vinCheck;
+  const found = check?.decoded ? [check.decoded.year, check.decoded.make, check.decoded.model].filter(Boolean).join(' ') + (check.decoded.bodyClass ? ` (${check.decoded.bodyClass})` : '') : '';
+  const [tone, text] = check?.status === 'matched' ? ['text-success', `matches ${found}`]
+    : check?.status === 'mismatch' ? ['text-danger', `belongs to a ${found}: the ${(check.mismatches || []).join(', ')} typed in ${(check.mismatches || []).length > 1 ? 'differ' : 'differs'}`]
+    : check?.status === 'unknown' ? ['text-warning', 'is not in the US VIN database. Check the registration photo.']
+    : ['text-warning', 'could not be looked up when sent. Check the registration photo.'];
+  return (
+    <p className="mt-1 text-sm text-muted">
+      VIN <span className="font-mono">{vehicle.vin}</span> <span className={`font-semibold ${tone}`}>{text}</span>
+    </p>
   );
 };
 
@@ -181,6 +241,7 @@ const ApplicationDetailPanel: React.FC<{
 
   const linksMayBeExpired = loadedAt > 0 && Date.now() - loadedAt > 4.5 * 60 * 1000;
   const isPending = application.driverApplicationStatus === 'pending';
+  const reuploadCount = (Object.values(detail?.reviews || {}) as (DocumentReview | undefined)[]).filter((review) => review?.status === 'reupload').length;
 
   const rejectReason = useRef('');
 
@@ -192,6 +253,7 @@ const ApplicationDetailPanel: React.FC<{
       title: approve ? `Approve ${application.name}?` : `Reject ${application.name}?`,
       tone: approve ? 'primary' : 'danger',
       confirmLabel: approve ? 'Approve driver' : 'Reject application',
+      busyLabel: approve ? 'Checking documents and approving...' : 'Sending back...',
       body: approve ? (
         <>
           <p>Approving activates this driver account so they can see and accept rides with children.</p>
@@ -201,7 +263,9 @@ const ApplicationDetailPanel: React.FC<{
         </>
       ) : (
         <>
-          <p>The applicant will be marked as rejected and will not be able to accept rides. They can fix their details and apply again.</p>
+          <p>{reuploadCount > 0
+            ? `The driver is asked to upload ${reuploadCount} document${reuploadCount > 1 ? 's' : ''} again, with your notes. Documents you accepted carry over, so they only send the rest.`
+            : 'The applicant will be marked as rejected and will not be able to accept rides. They can fix their details and apply again.'}</p>
           <label className="block text-sm font-semibold text-ink">
             Reason (shown to the driver)
             <textarea maxLength={500} rows={3} onChange={(event) => { rejectReason.current = event.target.value; }} placeholder="e.g. The insurance document is unreadable. Please upload a clear photo." className="mt-2 w-full rounded-card border border-line p-3 text-sm font-normal" />
@@ -243,6 +307,7 @@ const ApplicationDetailPanel: React.FC<{
           {application.vehicle.plate ? ` (${application.vehicle.plate})` : ''}
         </p>
       )}
+      {application.vehicle && <VinLine vehicle={application.vehicle} />}
 
       {notice && <p className="mt-4 text-label font-semibold text-warning">{notice}</p>}
 
@@ -256,7 +321,16 @@ const ApplicationDetailPanel: React.FC<{
             {linksMayBeExpired && <p className="mb-3 text-xs font-medium text-warning">Links may have expired. Refresh to view documents.</p>}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {(Object.keys(DOCUMENT_LABELS) as DocumentKey[]).map((key) => (
-                <DocumentTile key={`${key}-${loadedAt}`} docKey={key} url={detail.documents[key]} />
+                <DocumentTile
+                  key={`${key}-${loadedAt}`}
+                  docKey={key}
+                  url={detail.documents[key]}
+                  review={detail.reviews[key]}
+                  onDecide={isPending ? async (status, note) => {
+                    const reviews = await reviewDocument(application.id, key, status, note);
+                    setDetail((current) => (current ? { ...current, reviews } : current));
+                  } : undefined}
+                />
               ))}
             </div>
           </>
@@ -265,11 +339,11 @@ const ApplicationDetailPanel: React.FC<{
 
       {isPending ? (
         <div className="mt-6 flex flex-col gap-2 sm:flex-row">
-          <button type="button" disabled={!detail || loading} onClick={() => startReview('approved')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-success px-5 py-3 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-50">
+          <button type="button" disabled={!detail || loading || reuploadCount > 0} title={reuploadCount > 0 ? 'Some documents are marked "upload again"' : undefined} onClick={() => startReview('approved')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-success px-5 py-3 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-50">
             <CheckCircle2 size={18} /> Approve
           </button>
           <button type="button" disabled={!detail || loading} onClick={() => startReview('rejected')} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-danger px-5 py-3 text-sm font-semibold text-white hover:brightness-95 disabled:opacity-50">
-            <XCircle size={18} /> Reject
+            <XCircle size={18} /> {reuploadCount > 0 ? `Send back: re-upload ${reuploadCount}` : 'Reject'}
           </button>
         </div>
       ) : (
@@ -379,6 +453,9 @@ const incidentLine = (incident: RideIncident) => {
   const what = incident.kind === 'trip_code' ? `Wrong code, try ${d.attempt} of ${d.maxAttempts}${d.locked ? ' (locked)' : ''}`
     : incident.kind === 'off_route' ? `${d.milesFromRoute} mi from the route`
     : incident.kind === 'stalled' ? `Stopped ${d.stoppedMinutes} min`
+    : incident.kind === 'overshoot' ? `${d.metersPastDropoff} m past the drop-off`
+    : incident.kind === 'frequent_stops' ? `${d.stops} stops on this trip`
+    : incident.kind === 'gps_jump' ? `Jumped ${d.km} km in ${d.seconds} s`
     : d.note ? `"${d.note}"` : 'SOS pressed';
   const where = incident.location ? ` · at ${incident.location.latitude.toFixed(4)}, ${incident.location.longitude.toFixed(4)}` : '';
   return `${new Date(incident.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${SAFETY_ALERT_LABELS[incident.kind]} · ${what}${who ? ` · ${who}` : ''}${where}`;
@@ -549,7 +626,7 @@ export const AdminRides = () => {
                     <p className="mt-2 break-words text-sm font-semibold text-ink">{ride.pickupLocation || 'Unknown pickup'} &rarr; {ride.dropoffLocation || 'Unknown drop-off'}</p>
                     <p className="mt-1 text-xs text-muted">
                       Pickup {formatDate(ride.pickupTime)}
-                      {ride.childName ? ` - Child: ${ride.childName}` : ''}
+                      {rideChildNames(ride) ? ` - ${(ride.childIds?.length || 1) > 1 ? 'Children' : 'Child'}: ${rideChildNames(ride)}` : ''}
                       {ride.parentName ? ` - Parent: ${ride.parentName}` : ''}
                       {` - Driver: ${ride.driver?.name || (ride.driverId ? ride.driverId : 'unassigned')}`}
                     </p>
@@ -560,6 +637,7 @@ export const AdminRides = () => {
                       {ride.fare ? (ride.fare.distanceSource === 'none' ? ' - distance unknown' : ` - ${ride.fare.miles.toFixed(1)} mi, ${ride.fare.minutes} min${ride.fare.distanceSource === 'estimate' ? ' (estimated)' : ''}`) : ' - flat price'}
                       {ride.cancellationFee ? ` - Cancellation fee ${formatRidePrice(ride.cancellationFee, '', ride.currency)}` : ''}
                     </p>
+                    <AdminPaymentLine ride={ride} onChanged={(message) => { setFlash(message); void load(); }} />
                     <RideIncidents ride={ride} onResolved={() => { setFlash('Incident marked handled.'); void load(); }} />
                     {ride.fare && (
                       <details className="mt-1 max-w-sm text-xs">
@@ -568,6 +646,8 @@ export const AdminRides = () => {
                       </details>
                     )}
                   </div>
+                  {/* What the parent and the driver wrote to each other, for looking into an incident or a complaint. */}
+                  {ride.driver ? <ChatRecordButton rideId={ride.id} /> : null}
                   {!terminal && (
                     <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
                       <select
@@ -646,7 +726,15 @@ const ManagedUsersPage: React.FC<{ role: 'driver' | 'parent' }> = ({ role }) => 
     }
   }, [role, search, page]);
 
+  // A new search, page or tab never shows the previous list under the new heading.
+  useEffect(() => { setData(null); }, [role, search, page]);
   useEffect(() => { void load(); }, [load]);
+  // Search as you type, after a short pause.
+  useEffect(() => {
+    if (searchInput.trim() === search) return undefined;
+    const timer = window.setTimeout(() => { setPage(1); setSearch(searchInput.trim()); }, 400);
+    return () => window.clearTimeout(timer);
+  }, [searchInput, search]);
 
   const reasonField = (label: string, placeholder: string) => (
     <label className="block text-sm font-semibold text-ink">
@@ -725,8 +813,8 @@ const ManagedUsersPage: React.FC<{ role: 'driver' | 'parent' }> = ({ role }) => 
           event.preventDefault();
           setFlash(null);
           // Same search and page: reload anyway so Search always shows fresh data.
-          if (searchInput === search && page === 1) void load();
-          else { setPage(1); setSearch(searchInput); }
+          if (searchInput.trim() === search && page === 1) void load();
+          else { setPage(1); setSearch(searchInput.trim()); }
         }}
       >
         <input value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder={`Search ${noun} by name or email`} className="flex-1 rounded-full border border-line bg-white px-4 py-2.5 text-sm" />

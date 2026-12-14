@@ -35,6 +35,8 @@ export interface VehicleDetails {
   year?: string;
   color?: string;
   plate?: string;
+  /** Vehicle identification number, 17 characters. */
+  vin?: string;
 }
 
 export interface User {
@@ -101,6 +103,7 @@ export interface PlaceCoords {
 
 export interface RideRating {
   stars: number;
+  tags?: string[];
   comment?: string | null;
 }
 
@@ -119,7 +122,21 @@ export interface FareBreakdown {
   distanceSource: 'routes' | 'estimate' | 'none';
 }
 
+/** A ride's card payment, once card payments are switched on. */
+export interface RidePayment {
+  status: 'none' | 'authorized' | 'requires_action' | 'processing' | 'succeeded' | 'failed' | 'canceled';
+  amountHeld: number;
+  amountCharged: number;
+  amountRefunded: number;
+  currency: string;
+  error: string | null;
+  payoutStatus: 'none' | 'pending' | 'paid' | 'failed';
+  payoutAmount: number;
+}
+
 export interface Ride {
+  /** Parents and admins: the card payment, when payments are on. */
+  payment?: RidePayment | null;
   currency?: string;
   /** Null for rides booked before distance pricing. */
   fare?: FareBreakdown | null;
@@ -134,6 +151,9 @@ export interface Ride {
   dispatchState?: 'targeted' | 'open';
   /** Booked for later (pickupTime is then the scheduled pickup). */
   isScheduled?: boolean;
+  /** Part of a repeating weekly booking (ride_series id) and the day it covers. */
+  seriesId?: string | null;
+  seriesDate?: string | null;
   /** Rides for later: not yet offered to drivers, being offered, accepted, or no driver 5 min before pickup. */
   scheduleState?: ScheduleState | null;
   /** Driver view: when the offer made to this driver runs out. */
@@ -142,8 +162,16 @@ export interface Ride {
   nearbyDrivers?: number | null;
   /** The parent's rating of this ride, when they have rated it. */
   rating?: RideRating | null;
+  /** Completed, not yet rated by this user and still inside the rating window. */
+  canRate?: boolean;
   id: string;
+  /** The first child; childIds lists every child in the car (one trip code covers them all). */
   childId: string;
+  childIds?: string[];
+  /** First names of the children on the ride, in booking order (not shown on offers). */
+  children?: RideChild[];
+  /** Offers: how many children (seats) the ride needs. */
+  childCount?: number;
   driverId?: string;
   driver?: AssignedDriver;
   pickupLocation: string;
@@ -168,7 +196,12 @@ export interface Ride {
   cancelReason?: 'no_show' | null;
 }
 
-export type SafetyAlert = 'sos' | 'trip_code' | 'off_route' | 'stalled';
+export interface RideChild { id: string; name: string; age?: number | null }
+
+/** Children in one ride: the first rides on the base fare, each extra adds the extra-child fee. */
+export const MAX_CHILDREN_PER_RIDE = 4;
+
+export type SafetyAlert = 'sos' | 'trip_code' | 'off_route' | 'stalled' | 'overshoot' | 'frequent_stops' | 'gps_jump';
 
 export interface CarpoolOffer {
   id: string;
