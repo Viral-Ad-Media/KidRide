@@ -66,6 +66,10 @@ export const Welcome = () => {
     setError(null);
     setNotice(null);
 
+    if (isSignup && formData.password.length < 8) {
+      setError('Use a password of at least 8 characters.');
+      return;
+    }
     if (isSignup && !acceptTerms) {
       setError('Please agree to the Terms of Service and Privacy Policy to create an account.');
       return;
