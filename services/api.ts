@@ -224,8 +224,10 @@ const mapVehicle = (raw: unknown): VehicleDetails | undefined => {
   const mappedVehicle: VehicleDetails = {
     make: typeof vehicle.make === 'string' ? vehicle.make : undefined,
     model: typeof vehicle.model === 'string' ? vehicle.model : undefined,
+    year: typeof vehicle.year === 'string' || typeof vehicle.year === 'number' ? String(vehicle.year) : undefined,
     color: typeof vehicle.color === 'string' ? vehicle.color : undefined,
-    plate: typeof vehicle.plate === 'string' ? vehicle.plate : undefined
+    plate: typeof vehicle.plate === 'string' ? vehicle.plate : undefined,
+    vin: typeof vehicle.vin === 'string' ? vehicle.vin : undefined
   };
 
   return Object.values(mappedVehicle).some(Boolean) ? mappedVehicle : undefined;

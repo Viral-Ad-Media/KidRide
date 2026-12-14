@@ -35,6 +35,8 @@ export interface VehicleDetails {
   year?: string;
   color?: string;
   plate?: string;
+  /** Vehicle identification number, 17 characters. */
+  vin?: string;
 }
 
 export interface User {
