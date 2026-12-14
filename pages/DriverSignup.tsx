@@ -7,6 +7,7 @@ import { ApiError, apiRequest, getStoredToken } from '../services/api';
 import { uploadVerification } from '../services/verification';
 import { DriverApplicationStatus } from '../components/DriverApplicationStatus';
 import { UserRole } from '../types';
+import { lookupVin, normalizeVin, validVin, vinError } from '../services/vin';
 
 export const DriverSignup = () => {
   const navigate = useNavigate();
@@ -20,6 +21,9 @@ export const DriverSignup = () => {
   const [checkingStatus, setCheckingStatus] = useState(false);
 
   const [acceptTerms, setAcceptTerms] = useState(false);
+  // The answer of the last VIN lookup: what was found, or why nothing was.
+  const [vinResult, setVinResult] = useState<{ found: boolean; message: string } | null>(null);
+  const [vinLoading, setVinLoading] = useState(false);
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -30,6 +34,7 @@ export const DriverSignup = () => {
     year: '',
     color: '',
     plate: '',
+    vin: '',
     licenseExpiresOn: '',
     insuranceExpiresOn: '',
     licenseDoc: null as File | null,
@@ -75,7 +80,8 @@ export const DriverSignup = () => {
       model: current.model || user.vehicle?.model || '',
       year: current.year || user.vehicle?.year || '',
       color: current.color || user.vehicle?.color || '',
-      plate: current.plate || user.vehicle?.plate || ''
+      plate: current.plate || user.vehicle?.plate || '',
+      vin: current.vin || user.vehicle?.vin || ''
     }));
   }, [user]);
 
@@ -90,6 +96,7 @@ export const DriverSignup = () => {
       ));
 
   const isStep2Valid =
+    validVin(formData.vin) &&
     formData.make.trim() !== '' &&
     formData.model.trim() !== '' &&
     formData.year.trim() !== '' &&
@@ -109,6 +116,22 @@ export const DriverSignup = () => {
 
   const handleInputChange = (field: keyof typeof formData, value: string) => {
     setFormData((current) => ({ ...current, [field]: value }));
+  };
+
+  // Fills in make, model and year from the VIN; the driver can still change them.
+  const handleVinLookup = async () => {
+    setVinLoading(true);
+    setVinResult(null);
+    try {
+      const car = await lookupVin(formData.vin);
+      setFormData((current) => ({ ...current, make: car.make, model: car.model || current.model, year: car.year }));
+      const body = car.bodyClass ? `, ${car.bodyClass.toLowerCase()}` : '';
+      setVinResult({ found: true, message: `Found a ${car.year} ${car.make} ${car.model}${body}. Check the details below.` });
+    } catch (lookupError) {
+      setVinResult({ found: false, message: lookupError instanceof Error ? lookupError.message : 'The VIN lookup did not work. Type the car details in yourself.' });
+    } finally {
+      setVinLoading(false);
+    }
   };
 
   const handleFileSelect = (field: keyof typeof formData, file: File) => {
@@ -177,7 +200,8 @@ export const DriverSignup = () => {
           model: formData.model,
           year: formData.year,
           color: formData.color,
-          plate: formData.plate
+          plate: formData.plate,
+          vin: normalizeVin(formData.vin)
         }
       });
 
@@ -380,6 +404,37 @@ export const DriverSignup = () => {
             </div>
 
             <div className="space-y-4">
+              <div>
+                <div className="flex items-end gap-3">
+                  <Input
+                    label="VIN"
+                    placeholder="17 letters and numbers"
+                    value={formData.vin}
+                    maxLength={17}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                    spellCheck={false}
+                    aria-invalid={!!vinError(formData.vin)}
+                    aria-describedby="vin-help"
+                    className="font-mono uppercase"
+                    onChange={(event) => {
+                      handleInputChange('vin', normalizeVin(event.target.value).slice(0, 17));
+                      setVinResult(null);
+                    }}
+                  />
+                  <Button type="button" variant="secondary" className="mb-4 shrink-0" disabled={!validVin(formData.vin) || vinLoading} onClick={() => void handleVinLookup()}>
+                    {vinLoading ? 'Looking up…' : 'Look up'}
+                  </Button>
+                </div>
+                <p id="vin-help" className={`-mt-2 text-xs ${vinError(formData.vin) ? 'text-danger' : 'text-muted'}`}>
+                  {vinError(formData.vin) || 'On your registration, insurance card or the driver-side dashboard.'}
+                </p>
+                {vinResult && (
+                  <p role="status" className={`mt-3 rounded-2xl px-4 py-3 text-sm ${vinResult.found ? 'bg-success/10 text-success' : 'bg-warning/10 text-warning'}`}>
+                    {vinResult.message}
+                  </p>
+                )}
+              </div>
               <Input
                 label="Vehicle Make"
                 placeholder="e.g. Toyota"
@@ -444,7 +499,7 @@ export const DriverSignup = () => {
               {!isStep2Valid && (
                 <p className="text-center text-xs text-red-400 mt-2 flex items-center justify-center gap-1">
                   <AlertCircle size={12} />
-                  All vehicle fields and future expiry dates are required
+                  A valid VIN, all vehicle fields and future expiry dates are required
                 </p>
               )}
             </div>
