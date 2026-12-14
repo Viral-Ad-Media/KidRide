@@ -31,7 +31,8 @@ import {
   DocumentReview,
   RideIncident,
   fetchRideIncidents,
-  resolveRideIncidents
+  resolveRideIncidents,
+  DriverApplicationVehicle
 } from '../services/adminApi';
 import { SAFETY_ALERT_LABELS } from '../components/SafetyActions';
 import { RideStatus } from '../types';
@@ -192,6 +193,22 @@ const DocumentTile: React.FC<{ docKey: DocumentKey; url?: string | null; review?
   );
 };
 
+/** What the free US VIN database said about the car, next to what the driver typed. */
+const VinLine: React.FC<{ vehicle: DriverApplicationVehicle }> = ({ vehicle }) => {
+  if (!vehicle.vin) return <p className="mt-1 text-sm text-warning">No VIN given. Check the registration photo by hand.</p>;
+  const check = vehicle.vinCheck;
+  const found = check?.decoded ? [check.decoded.year, check.decoded.make, check.decoded.model].filter(Boolean).join(' ') + (check.decoded.bodyClass ? ` (${check.decoded.bodyClass})` : '') : '';
+  const [tone, text] = check?.status === 'matched' ? ['text-success', `matches ${found}`]
+    : check?.status === 'mismatch' ? ['text-danger', `belongs to a ${found}: the ${(check.mismatches || []).join(', ')} typed in ${(check.mismatches || []).length > 1 ? 'differ' : 'differs'}`]
+    : check?.status === 'unknown' ? ['text-warning', 'is not in the US VIN database. Check the registration photo.']
+    : ['text-warning', 'could not be looked up when sent. Check the registration photo.'];
+  return (
+    <p className="mt-1 text-sm text-muted">
+      VIN <span className="font-mono">{vehicle.vin}</span> <span className={`font-semibold ${tone}`}>{text}</span>
+    </p>
+  );
+};
+
 const ApplicationDetailPanel: React.FC<{
   application: DriverApplicationSummary;
   onClose: () => void;
@@ -290,6 +307,7 @@ const ApplicationDetailPanel: React.FC<{
           {application.vehicle.plate ? ` (${application.vehicle.plate})` : ''}
         </p>
       )}
+      {application.vehicle && <VinLine vehicle={application.vehicle} />}
 
       {notice && <p className="mt-4 text-label font-semibold text-warning">{notice}</p>}
 

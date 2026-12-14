@@ -12,6 +12,13 @@ export interface DriverApplicationVehicle {
   color?: string;
   plate?: string;
   year?: string | number;
+  vin?: string;
+  /** Worked out by the API from the free US VIN database when the application arrived. */
+  vinCheck?: {
+    status: 'matched' | 'mismatch' | 'unknown' | 'unavailable';
+    mismatches?: ('make' | 'model' | 'year')[];
+    decoded?: { make: string; model: string; year: string; bodyClass?: string; doors?: number | null };
+  };
 }
 
 export interface DriverApplicationSummary {
