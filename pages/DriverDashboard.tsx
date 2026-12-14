@@ -1,17 +1,20 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle, TimerReset } from 'lucide-react';
 import { Button, Card, ConfirmModal, StatusChip } from '../components/UIComponents';
 import { StickyNote } from '../components/StickyNote';
 import { useRide } from '../contexts/RideContext';
 import { useAuth } from '../contexts/AuthContext';
-import { useDriverRating } from '../components/Ratings';
+import { FamilyRatingBadge, RateFamilyModal, useDriverRating } from '../components/Ratings';
+import { PushPrompt } from '../components/AlertBanners';
 import { LiveMap } from '../components/LiveMap';
 import { DriverUpcomingRides, ScheduleChip } from '../components/UpcomingRides';
 import { DriverIdleMap } from '../components/DriverIdleMap';
 import { apiRequest, fetchDriverSummary, getStoredToken } from '../services/api';
+import { PayoutSetupNudge } from '../components/payments/DriverPayouts';
 import { SosButton } from '../components/SafetyActions';
 import { RideStatus } from '../types';
-import { formatPickupTime, formatRidePrice, rideEarnings } from '../utils/rideData';
+import { childCountLabel, formatPickupTime, formatRidePrice, rideChildNames, rideEarnings } from '../utils/rideData';
 
 import { useDriverLocation } from '../services/driverLocation';
 
@@ -65,7 +68,7 @@ const TripCodeEntry: React.FC<{ childName: string; onSubmit: (code: string) => P
           placeholder="0000"
           className="h-button w-32 rounded-control border border-line bg-white px-4 text-center font-mono text-title font-bold tracking-[0.3em] focus:border-brand-deep focus:outline-none"
         />
-        <Button type="submit" className="flex-1" disabled={busy || code.length !== 4}>{busy ? 'Checking...' : `${childName} is in the car`}</Button>
+        <Button type="submit" className="flex-1" disabled={busy || code.length !== 4}>{busy ? 'Checking...' : childName.includes(' and ') ? 'Everyone is in the car' : `${childName} is in the car`}</Button>
       </div>
       {error && <p role="alert" className="mt-2 text-label text-danger">{error}</p>}
     </form>
@@ -99,7 +102,7 @@ const NoShowAction: React.FC<{ rideId: string; childName: string; onConfirm: () 
   return (
     <>
       {open
-        ? <button type="button" onClick={() => setConfirming(true)} className="w-full rounded-full border border-line py-3 text-label font-semibold text-ink hover:bg-surface-2">{childName} is not here: record a no-show</button>
+        ? <button type="button" onClick={() => setConfirming(true)} className="w-full rounded-full border border-line py-3 text-label font-semibold text-ink hover:bg-surface-2">{childName} {childName.includes(' and ') ? 'are' : 'is'} not here: record a no-show</button>
         : <p className="text-center text-caption text-muted">{childName} not out yet? You can record a no-show from {opensAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} ({terms.waitMinutes} min wait).</p>}
       <ConfirmModal
         open={confirming}
@@ -117,9 +120,11 @@ const NoShowAction: React.FC<{ rideId: string; childName: string; onConfirm: () 
 };
 
 export const DriverDashboard = () => {
-  const { activeRide, updateRideStatus, markNoShow, declineRideRequest, syncError, cancelRide, acceptRide, isOnline, setIsOnline, refreshActiveRide } = useRide();
+  const { activeRide, updateRideStatus, markNoShow, declineRideRequest, syncError, cancelRide, acceptRide, isOnline, setIsOnline, refreshActiveRide, verificationRequired, onlineConfirmed, presenceNotice } = useRide();
   const { user } = useAuth();
   const rating = useDriverRating(user?.id);
+  const [ratingFamilyRideId, setRatingFamilyRideId] = useState<string | null>(null);
+  const [ratedFamily, setRatedFamily] = useState<Set<string>>(() => new Set());
   const locationError = useDriverLocation();
   const [isDeclining, setIsDeclining] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -202,7 +207,9 @@ export const DriverDashboard = () => {
     finally { setCancelling(false); setConfirmingCancel(false); }
   };
 
-  const childName = activeRide?.child?.name?.split(' ')[0] || 'the child';
+  // Every child on the ride by first name, so the driver greets the right children at the pickup.
+  const childName = (activeRide && rideChildNames(activeRide)) || 'the child';
+  const several = (activeRide?.childIds?.length || activeRide?.childCount || 1) > 1;
   const offerOpen = !!activeRide && [RideStatus.REQUESTED, RideStatus.SEARCHING_DRIVER].includes(activeRide.status);
   const tripHeadline = !activeRide ? ''
     : activeRide.status === RideStatus.DRIVER_ASSIGNED ? 'Head to the pickup'
@@ -225,8 +232,8 @@ export const DriverDashboard = () => {
     <div className="space-y-6">
       <section className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-title font-extrabold tracking-tight sm:text-headline">{isOnline ? "You're online" : "You're offline"}</h2>
-          <p className="mt-1 text-sm text-muted">{isOnline ? 'Nearby ride requests will appear here.' : 'Go online to receive ride requests.'}</p>
+          <h2 className="text-title font-extrabold tracking-tight sm:text-headline">{isOnline ? (onlineConfirmed ? "You're online" : 'Going online...') : "You're offline"}</h2>
+          <p className="mt-1 text-sm text-muted">{isOnline ? (onlineConfirmed ? 'Nearby ride requests will appear here.' : 'Checking your account with KidRide.') : 'Go online to receive ride requests.'}</p>
         </div>
         <label className="inline-flex cursor-pointer items-center gap-3 self-start rounded-full border border-line bg-white py-2 pl-4 pr-2 sm:self-auto">
           <span className="text-sm font-semibold">{isOnline ? 'Online' : 'Offline'}</span>
@@ -240,6 +247,18 @@ export const DriverDashboard = () => {
         <div className="px-4 py-4"><p className="text-xs text-muted">Trips</p><p className="mt-1 text-title font-extrabold tabular-nums">{isMetricsLoading ? '--' : completedCount}</p></div>
         <div className="px-4 py-4"><p className="text-xs text-muted">Rating</p><p className="mt-1 text-title font-extrabold tabular-nums">{rating?.count && rating.average !== null ? `\u2605 ${rating.average.toFixed(1)}` : '\u2013'}</p></div>
       </div>
+
+      <PayoutSetupNudge />
+
+      {verificationRequired && (
+        <p role="alert" className="text-label text-ink">
+          KidRide needs you to verify again before you can go online. <Link to="/driver-verification" className="font-semibold text-brand-deep underline">Open verification</Link>
+        </p>
+      )}
+
+      {presenceNotice && !verificationRequired && <p role="alert" className="text-label text-danger">{presenceNotice}</p>}
+
+      <PushPrompt />
 
       {(syncError || locationError) && <p className="text-label text-warning">{syncError || locationError}</p>}
       {error && <p className="text-label text-danger">{error}</p>}
@@ -267,7 +286,7 @@ export const DriverDashboard = () => {
                   <p className="text-label font-semibold text-brand-deep">New request{activeRide.isScheduled ? ' (booked ahead)' : ''}</p>
                   <p className="mt-1 text-display font-extrabold tabular-nums tracking-tight">{formatRidePrice(rideEarnings(activeRide), undefined, activeRide.currency)}</p>
                   <p className="text-caption text-muted">You earn{activeRide.fare ? ` · ${activeRide.fare.miles.toFixed(1)} mi, about ${activeRide.fare.minutes} min` : ''}</p>
-                  <p className="text-label text-muted">{humanizeStatus(activeRide.serviceType)} · Pickup {formatPickupTime(activeRide.pickupTime, 'now')}</p>
+                  <p className="text-label text-muted">{humanizeStatus(activeRide.serviceType)} · {childCountLabel(activeRide)} · Pickup {formatPickupTime(activeRide.pickupTime, 'now')}</p>
                 </div>
                 {activeRide.offerExpiresAt && <OfferCountdown expiresAt={activeRide.offerExpiresAt} />}
               </div>
@@ -282,6 +301,8 @@ export const DriverDashboard = () => {
               <div className="px-5 pt-5">
                 <StatusChip status={activeRide.status} />
                 <h3 className="mt-3 text-title font-extrabold tracking-tight">{tripHeadline}</h3>
+                <FamilyRatingBadge rideId={activeRide.id} className="mt-1" />
+                {several && <p className="mt-1 text-label font-semibold">{childCountLabel(activeRide)}: {childName}. Check every child is in before you start.</p>}
                 <p className="mt-1 text-label text-muted">Pickup {formatPickupTime(activeRide.pickupTime, 'now')} · You earn {formatRidePrice(rideEarnings(activeRide), undefined, activeRide.currency)}</p>
               </div>
               <div className="mx-5 mt-4 flex items-center justify-between rounded-card bg-accent/15 px-4 py-3">
@@ -307,6 +328,7 @@ export const DriverDashboard = () => {
                 {activeRide.status === RideStatus.DRIVER_ARRIVED && <NoShowAction key={activeRide.arrivedAt || activeRide.id} rideId={activeRide.id} childName={childName} onConfirm={markNoShow} />}
                 {activeRide.status === RideStatus.IN_PROGRESS && <Button fullWidth onClick={() => handleStatusUpdate(RideStatus.COMPLETED)} className="bg-success text-white hover:brightness-95">Dropped off</Button>}
                 {activeRide.status === RideStatus.COMPLETED && <p className="flex items-center justify-center gap-2 text-label font-semibold text-success"><CheckCircle size={18} /> Ride completed</p>}
+                {activeRide.status === RideStatus.COMPLETED && !ratedFamily.has(activeRide.id) && <Button fullWidth variant="secondary" onClick={() => setRatingFamilyRideId(activeRide.id)}>Rate the family</Button>}
                 {![RideStatus.IN_PROGRESS, RideStatus.COMPLETED, RideStatus.CANCELLED].includes(activeRide.status) && (
                   <button type="button" onClick={() => setConfirmingCancel(true)} className="w-full text-center text-label font-semibold text-danger">Cancel ride</button>
                 )}
@@ -318,6 +340,8 @@ export const DriverDashboard = () => {
 
           <DriverUpcomingRides refreshKey={`${activeRide?.id || ''}:${activeRide?.status || ''}`} />
       </div>
+
+      <RateFamilyModal rideId={ratingFamilyRideId} onClose={() => setRatingFamilyRideId(null)} onRated={(rideId) => setRatedFamily((set) => new Set(set).add(rideId))} />
 
       <StickyNote
         id="driver-before-pickup"

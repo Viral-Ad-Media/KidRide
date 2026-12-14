@@ -257,6 +257,7 @@ export const SafetyChat = () => {
         </div>
       </Card>
 
+
       <div className="mt-8 grid grid-cols-2 gap-4">
         <Card onClick={() => setView('contacts')} className="flex flex-col items-center justify-center gap-3 py-6 transition-colors hover:border-green-200 hover:bg-green-50">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-green-100 text-green-600">

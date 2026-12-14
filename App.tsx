@@ -15,10 +15,12 @@ import { DriverDashboard } from './pages/DriverDashboard';
 import { AddChild } from './pages/AddChild';
 import { DriverMap } from './pages/DriverMap';
 import { Earnings } from './pages/Earnings';
+import { ResetPassword } from './pages/ResetPassword';
 import { AuthProvider, getDefaultRouteForUser, useAuth } from './contexts/AuthContext';
 import { RideProvider } from './contexts/RideContext';
 import { NotificationsProvider } from './contexts/NotificationsContext';
 import { Notifications } from './pages/Notifications';
+import { AlertBanners } from './components/AlertBanners';
 import { HelpPage, PrivacyPage, TermsPage } from './pages/StaticPages';
 import {
   FaqPage,
@@ -31,6 +33,9 @@ import {
 import { AdminApplications, AdminDrivers, AdminParents, AdminRides } from './pages/Admin';
 import { AdminPricing } from './pages/AdminPricing';
 import { AdminSafety } from './pages/AdminSafety';
+import { AdminPromotions } from './pages/AdminPromotions';
+import { AdminVerification } from './pages/AdminVerification';
+import { DriverVerification } from './pages/DriverVerification';
 import { AdminLiveMap } from './pages/AdminLiveMap';
 import { SosLive } from './pages/SosLive';
 import { UserRole } from './types';
@@ -83,6 +88,7 @@ const AppRoutes = () => (
     <Routes>
       <Route path="/" element={<SignedOutOnly><LandingPage /></SignedOutOnly>} />
       <Route path="/login" element={<SignedOutOnly><Welcome /></SignedOutOnly>} />
+      <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/about" element={<MarketingAboutPage />} />
       <Route path="/safety-info" element={<SafetyInfoPage />} />
       <Route path="/for-drivers" element={<ForDriversPage />} />
@@ -115,6 +121,9 @@ const AppRoutes = () => (
       <Route path="/admin/live-map" element={<ProtectedRoute roles={[UserRole.ADMIN]}><AdminLiveMap /></ProtectedRoute>} />
       <Route path="/admin/pricing" element={<ProtectedRoute roles={[UserRole.ADMIN]}><AdminPricing /></ProtectedRoute>} />
       <Route path="/admin/safety" element={<ProtectedRoute roles={[UserRole.ADMIN]}><AdminSafety /></ProtectedRoute>} />
+      <Route path="/admin/promotions" element={<ProtectedRoute roles={[UserRole.ADMIN]}><AdminPromotions /></ProtectedRoute>} />
+      <Route path="/admin/verification" element={<ProtectedRoute roles={[UserRole.ADMIN]}><AdminVerification /></ProtectedRoute>} />
+      <Route path="/driver-verification" element={<ProtectedRoute roles={[UserRole.DRIVER]}><DriverVerification /></ProtectedRoute>} />
       <Route path="/admin/*" element={<Navigate to="/admin" replace />} />
       <Route
         path="/driver-dashboard"
@@ -233,6 +242,7 @@ const App = () => {
         <NotificationsProvider>
         <Router>
           <SplashLoader />
+          <AlertBanners />
           <AppRoutes />
         </Router>
         </NotificationsProvider>
