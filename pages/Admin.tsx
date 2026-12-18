@@ -25,6 +25,8 @@ import {
   errorMessage,
   fetchAdminRides,
   fetchDriverApplicationDetail,
+  runAutoReview,
+  AutoReview,
   fetchDriverApplications,
   reviewDriverApplication,
   reviewDocument,
@@ -210,6 +212,64 @@ const VinLine: React.FC<{ vehicle: DriverApplicationVehicle }> = ({ vehicle }) =
   );
 };
 
+const AUTO_STATUS: Record<string, { label: string; className: string }> = {
+  passed: { label: 'Passed', className: 'bg-emerald-50 text-success' },
+  waiting: { label: 'Waiting for driver', className: 'bg-amber-50 text-warning' },
+  failed: { label: 'Failed', className: 'bg-red-50 text-danger' },
+  needs_admin: { label: 'Check by eye', className: 'bg-amber-50 text-warning' },
+  on_hold: { label: 'On hold', className: 'bg-slate-100 text-muted' }
+};
+const AUTO_DECISION: Record<AutoReview['decision'], string> = {
+  waiting: 'Waiting for the driver to finish their steps. It approves itself once everything passes.',
+  needs_admin: 'Needs you: something failed or could not be checked automatically. Look at the photos and decide.',
+  ready: 'Every check passed. Automatic approval is off, so approve it below.',
+  approved: 'Approved automatically.'
+};
+
+/** The automatic checks for the current submission, with a button to run them again. */
+const AutoReviewBox: React.FC<{ applicationId: string; review: AutoReview | null; pending: boolean; onRan: () => void }> = ({ applicationId, review, pending, onRan }) => {
+  const [running, setRunning] = useState(false);
+  const [runError, setRunError] = useState<string | null>(null);
+  const run = async () => {
+    setRunning(true); setRunError(null);
+    try { await runAutoReview(applicationId); onRan(); }
+    catch (err) { setRunError(errorMessage(err, 'Could not run the checks.')); }
+    finally { setRunning(false); }
+  };
+  return (
+    <div className="mt-5 rounded-card border border-line p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-bold text-ink">Automatic checks</h4>
+        {pending && (
+          <button type="button" onClick={() => void run()} disabled={running} className="inline-flex items-center gap-1 text-xs font-semibold text-brand-deep hover:underline disabled:opacity-50">
+            <RefreshCw size={12} className={running ? 'animate-spin' : ''} /> {running ? 'Running...' : 'Run checks again'}
+          </button>
+        )}
+      </div>
+      {review ? (
+        <>
+          <p className="mt-1 text-xs text-muted">{AUTO_DECISION[review.decision]} Last run {formatDate(review.checkedAt)}.{review.note ? ` ${review.note}` : ''}</p>
+          <ul className="mt-3 space-y-2">
+            {review.steps.map((step) => {
+              const look = AUTO_STATUS[step.status] || AUTO_STATUS.needs_admin;
+              return (
+                <li key={step.key} className="flex flex-wrap items-start gap-2 text-sm">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${look.className}`}>{look.label}</span>
+                  <span className="font-medium text-ink">{step.label}</span>
+                  {step.note && <span className="text-muted">· {step.note}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : (
+        <p className="mt-1 text-xs text-muted">Not run yet for this submission.</p>
+      )}
+      {runError && <p role="alert" className="mt-2 text-xs text-danger">{runError}</p>}
+    </div>
+  );
+};
+
 const ApplicationDetailPanel: React.FC<{
   application: DriverApplicationSummary;
   onClose: () => void;
@@ -311,6 +371,8 @@ const ApplicationDetailPanel: React.FC<{
       {application.vehicle && <VinLine vehicle={application.vehicle} />}
 
       {notice && <p className="mt-4 text-label font-semibold text-warning">{notice}</p>}
+
+      {detail && <AutoReviewBox applicationId={application.id} review={detail.autoReview} pending={isPending} onRan={() => { void load(); onReviewed(); }} />}
 
       <div className="mt-5">
         {loading ? <Loading label="Loading documents..." /> : error ? <ErrorBox message={error} onRetry={load} /> : detail && (

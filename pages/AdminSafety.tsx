@@ -28,6 +28,7 @@ interface SafetySettings {
   farLoginKm: number;
   documentReminderDays: number;
   faceMatchThreshold: number;
+  autoApproveDrivers?: boolean;
 }
 const KEYS: (keyof SafetySettings)[] = ['tripCodeMaxAttempts', 'offRouteMiles', 'stalledMinutes', 'stalledRadiusMeters', 'dropoffQuietMeters', 'overshootNearMeters', 'overshootMeters', 'stopSeconds', 'maxStopsPerTrip', 'maxSpeedKph', 'lateFactor', 'lateMinMinutes', 'spotCheckPercent', 'spotCheckMinDays', 'inactivityDays', 'identityRenewDays', 'farLoginKm', 'documentReminderDays', 'faceMatchThreshold'];
 const toForm = (s: SafetySettings): Form => Object.fromEntries(KEYS.map((key) => [key, String(s[key])]));
@@ -39,10 +40,11 @@ export const AdminSafety = () => {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [flash, setFlash] = useState<string | null>(null);
+  const [autoApprove, setAutoApprove] = useState(true);
 
   useEffect(() => {
     apiRequest<{ settings: SafetySettings; updatedAt: string | null }>('/admin/safety', { token: getStoredToken() })
-      .then((result) => { setForm(toForm(result.settings)); setUpdatedAt(result.updatedAt); })
+      .then((result) => { setForm(toForm(result.settings)); setAutoApprove(result.settings.autoApproveDrivers !== false); setUpdatedAt(result.updatedAt); })
       .catch((err) => setError(err instanceof Error ? err.message : 'Could not load safety settings.'));
   }, []);
 
@@ -51,8 +53,8 @@ export const AdminSafety = () => {
     if (!form) return;
     setSaving(true); setError(null); setFlash(null);
     try {
-      const result = await apiRequest<{ settings: SafetySettings; updatedAt: string }>('/admin/safety', { method: 'PUT', token: getStoredToken(), body: { settings: fromForm(form) } });
-      setForm(toForm(result.settings)); setUpdatedAt(result.updatedAt);
+      const result = await apiRequest<{ settings: SafetySettings; updatedAt: string }>('/admin/safety', { method: 'PUT', token: getStoredToken(), body: { settings: { ...fromForm(form), autoApproveDrivers: autoApprove } } });
+      setForm(toForm(result.settings)); setAutoApprove(result.settings.autoApproveDrivers !== false); setUpdatedAt(result.updatedAt);
       setFlash('Saved. Trips in progress use these thresholds from their next GPS update.');
     } catch (err) { setError(err instanceof Error ? err.message : 'Could not save safety settings.'); }
     finally { setSaving(false); }
@@ -112,6 +114,12 @@ export const AdminSafety = () => {
         <Section title="Documents and automatic checks" note="Expiry reminders run once a day. Face matching needs the AWS keys on the server; without them every face check goes to an admin.">
           <Field label="Ask for a new licence or insurance photo" name="documentReminderDays" suffix="days before expiry" {...props} />
           <Field label="Face match needed to pass automatically" name="faceMatchThreshold" suffix="%" {...props} />
+        </Section>
+        <Section title="New driver applications" note="Each application is checked automatically: documents, Stripe ID check, face photo against the licence, plate photo, VIN, and (once set up) MeasureOne insurance and the Checkr background check. Anything that fails or cannot be checked goes to the Applications tab with the reason; nothing is rejected automatically.">
+          <label className="flex items-start gap-3 text-label">
+            <input type="checkbox" className="mt-1 h-4 w-4" checked={autoApprove} onChange={(event) => { setFlash(null); setAutoApprove(event.target.checked); }} />
+            <span><span className="font-semibold">Approve automatically when every check passes</span><br /><span className="text-muted">Off: you get a notification and approve on the Applications tab.</span></span>
+          </label>
         </Section>
         {error && <p role="alert" className="text-label text-danger">{error}</p>}
         {flash && <p className="text-label font-semibold text-success">{flash}</p>}

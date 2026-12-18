@@ -49,10 +49,25 @@ export const DOCUMENT_LABELS: Record<DocumentKey, string> = {
 /** An admin's decision on one document: accepted, or to be uploaded again (with a note for the driver). */
 export interface DocumentReview { status: 'approved' | 'reupload'; note: string | null }
 
+export interface AutoReviewStep {
+  key: string;
+  label: string;
+  status: 'passed' | 'waiting' | 'failed' | 'needs_admin' | 'on_hold';
+  note?: string | null;
+}
+export interface AutoReview {
+  decision: 'waiting' | 'needs_admin' | 'ready' | 'approved';
+  checkedAt: string;
+  enabled: boolean;
+  steps: AutoReviewStep[];
+  note?: string;
+}
+
 export interface DriverApplicationDetail {
   documents: Partial<Record<DocumentKey, string | null>>;
   submittedAt: string | null;
   reviews: Partial<Record<DocumentKey, DocumentReview>>;
+  autoReview: AutoReview | null;
 }
 
 export interface AdminRide extends Ride {
@@ -112,9 +127,13 @@ export const fetchDriverApplicationDetail = async (id: string): Promise<DriverAp
   return {
     documents,
     submittedAt: response?.submittedAt ? str(response.submittedAt) : null,
-    reviews: (response?.reviews && typeof response.reviews === 'object' ? response.reviews : {}) as DriverApplicationDetail['reviews']
+    reviews: (response?.reviews && typeof response.reviews === 'object' ? response.reviews : {}) as DriverApplicationDetail['reviews'],
+    autoReview: (response?.autoReview && typeof response.autoReview === 'object' ? response.autoReview : null) as AutoReview | null
   };
 };
+
+/** Runs the automatic checks again now and returns the result. */
+export const runAutoReview = (id: string) => apiRequest<AutoReview>(`/users/driver-applications/${encodeURIComponent(id)}/auto-review`, { method: 'POST', token: requireToken() });
 
 export const reviewDocument = async (id: string, kind: DocumentKey, status: 'approved' | 'reupload' | 'clear', note?: string) => {
   const response = await apiRequest<{ reviews?: DriverApplicationDetail['reviews'] }>(`/users/driver-applications/${encodeURIComponent(id)}/documents/${kind}`, {
