@@ -60,6 +60,7 @@ export const AdminTabs = () => {
       <NavLink to="/admin/promotions" className={cls}>Promotions</NavLink>
       <NavLink to="/admin/safety" className={cls}>Safety</NavLink>
       <NavLink to="/admin/verification" className={cls}>Verification</NavLink>
+      <NavLink to="/admin/feedback" className={cls}>Tester feedback</NavLink>
     </div>
   );
 };

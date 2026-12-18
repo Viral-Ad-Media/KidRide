@@ -3,6 +3,7 @@ import { BrandLockup } from './brand/BrandLockup';
 import { BrandMark } from './brand/BrandMark';
 import {
   Bell,
+  MessageSquareText,
   Briefcase,
   ClipboardCheck,
   Car,
@@ -57,6 +58,7 @@ const pageTitles: Record<string, string> = {
   '/admin/rides': 'Rides',
   '/admin/pricing': 'Pricing',
   '/admin/promotions': 'Promotions',
+  '/admin/feedback': 'Tester feedback',
   '/earnings': 'Earnings',
   '/driver-verification': 'Verification',
   '/admin/verification': 'Verification'
@@ -90,6 +92,7 @@ const adminNavItems: NavItem[] = [
   { icon: Tag, label: 'Pricing', path: '/admin/pricing' },
   { icon: BadgePercent, label: 'Promotions', path: '/admin/promotions' },
   { icon: ShieldCheck, label: 'Verification', path: '/admin/verification' },
+  { icon: MessageSquareText, label: 'Feedback', path: '/admin/feedback' },
   { icon: User, label: 'Profile', path: '/profile' }
 ];
 
