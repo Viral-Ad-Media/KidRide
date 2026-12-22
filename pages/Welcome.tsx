@@ -263,7 +263,7 @@ export const Welcome = () => {
             <div className="rounded-2xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
               {isSignup && selectedRole === UserRole.DRIVER
                 ? 'After account creation, you will continue into the driver verification application.'
-                : 'We route you based on the actual account returned by the backend after authentication.'}
+                : 'Parents and drivers use the same sign-in. We open the right screens for your account.'}
             </div>
 
             {notice && (

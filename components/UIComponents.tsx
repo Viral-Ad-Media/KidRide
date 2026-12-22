@@ -93,7 +93,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, acc
                 ) : (
                     <>
                         <Upload size={24} className="mb-2 text-gray-400 group-hover:text-brand-deep" />
-                        <span className="text-xs text-gray-400 group-hover:text-brand-deep">Click to upload</span>
+                        <span className="text-xs text-gray-400 group-hover:text-brand-deep">Tap to choose a photo or file</span>
                     </>
                 )}
             </div>
@@ -212,7 +212,7 @@ export const CameraCapture: React.FC<CameraCaptureProps> = ({ onCapture }) => {
         <div className="w-full">
             <label className="block text-sm font-medium text-gray-700 mb-2">Live 3D Verification</label>
             
-            <div className="border-2 border-dashed border-gray-300 rounded-xl overflow-hidden bg-gray-50 relative aspect-[3/4] max-h-[400px] flex flex-col items-center justify-center">
+            <div className="border-2 border-dashed border-gray-300 rounded-xl overflow-hidden bg-gray-50 relative w-full aspect-[3/4] max-h-[400px] flex flex-col items-center justify-center">
                 
                 {step === 'intro' && (
                     <div className="flex flex-col items-center gap-3 p-4 text-center">

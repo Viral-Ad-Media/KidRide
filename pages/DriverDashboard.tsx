@@ -288,8 +288,8 @@ export const DriverDashboard = () => {
                   <p className="text-caption text-muted">You earn{activeRide.fare ? ` · ${activeRide.fare.miles.toFixed(1)} mi, about ${activeRide.fare.minutes} min` : ''}</p>
                   <p className="text-label text-muted">{humanizeStatus(activeRide.serviceType)} · {childCountLabel(activeRide)} · Pickup {formatPickupTime(activeRide.pickupTime, 'now')}</p>
                 </div>
-                {activeRide.offerExpiresAt && <OfferCountdown expiresAt={activeRide.offerExpiresAt} />}
               </div>
+              {activeRide.offerExpiresAt && <div className="px-5"><OfferCountdown expiresAt={activeRide.offerExpiresAt} /></div>}
               <div className="mx-5 mt-4 border-t border-line pt-4">{stops()}</div>
               <div className="mt-5 grid grid-cols-[1fr_2fr] gap-3 px-5 pb-5">
                 <Button variant="secondary" onClick={() => void handleDecline()} disabled={isDeclining}>{isDeclining ? '...' : 'Decline'}</Button>

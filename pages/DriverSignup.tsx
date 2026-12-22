@@ -382,11 +382,11 @@ export const DriverSignup = () => {
                 Next: Vehicle Details
               </Button>
               {!isStep1Valid && (
-                <p className="text-center text-xs text-red-400 mt-2 flex items-center justify-center gap-1">
+                <p className="text-center text-xs text-slate-500 mt-2 flex items-center justify-center gap-1">
                   <AlertCircle size={12} />
                   {requiresAccountCreation
-                    ? 'Name, email, password, and phone are required'
-                    : 'Phone number is required'}
+                    ? 'Fill in your name, email, password and phone to continue'
+                    : 'Add your phone number to continue'}
                 </p>
               )}
             </div>
@@ -497,9 +497,9 @@ export const DriverSignup = () => {
                 Next: Documents
               </Button>
               {!isStep2Valid && (
-                <p className="text-center text-xs text-red-400 mt-2 flex items-center justify-center gap-1">
+                <p className="text-center text-xs text-slate-500 mt-2 flex items-center justify-center gap-1">
                   <AlertCircle size={12} />
-                  A valid VIN, all vehicle fields and future expiry dates are required
+                  Fill in every vehicle field, a valid VIN and future expiry dates to continue
                 </p>
               )}
             </div>
@@ -588,9 +588,9 @@ export const DriverSignup = () => {
                   : 'Submit Application'}
               </Button>
               {!isStep3Valid && (
-                <p className="text-center text-xs text-red-400 mt-2 flex items-center justify-center gap-1">
+                <p className="text-center text-xs text-slate-500 mt-2 flex items-center justify-center gap-1">
                   <AlertCircle size={12} />
-                  All documents and photos are required
+                  Add every document and the face photos to submit
                 </p>
               )}
             </div>

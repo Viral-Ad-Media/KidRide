@@ -200,7 +200,7 @@ export const LiveMap: React.FC<LiveMapProps> = ({ pickup, dropoff, pickupCoords,
       {mapsState.status === 'ready' && <MapControls map={mapRef} onRecenter={recenter} recenterLabel="Show the whole trip" className={controlsClassName} />}
       {(routeError || stale || !driverLocation) && mapsState.status === 'ready' && (
         <div className={`absolute ${noticeClassName} rounded-2xl bg-white/95 px-4 py-3 text-xs font-medium text-slate-600 shadow-[0_10px_24px_rgba(15,23,42,0.12)] backdrop-blur`}>
-          {routeError || (!driverLocation ? 'Waiting for the driver\'s live location.' : `Driver GPS is delayed. Last update ${new Date(recordedAt).toLocaleTimeString()}.`)}
+          {routeError || (!driverLocation ? 'Waiting for the driver\'s live location.' : `Driver GPS is delayed.${Number.isFinite(recordedAt) ? ` Last update ${new Date(recordedAt).toLocaleTimeString()}.` : ''}`)}
         </div>
       )}
     </div>
