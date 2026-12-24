@@ -224,6 +224,7 @@ const mapVehicle = (raw: unknown): VehicleDetails | undefined => {
     year: typeof vehicle.year === 'string' || typeof vehicle.year === 'number' ? String(vehicle.year) : undefined,
     color: typeof vehicle.color === 'string' ? vehicle.color : undefined,
     plate: typeof vehicle.plate === 'string' ? vehicle.plate : undefined,
+    plateState: typeof vehicle.plateState === 'string' ? vehicle.plateState : undefined,
     vin: typeof vehicle.vin === 'string' ? vehicle.vin : undefined
   };
 

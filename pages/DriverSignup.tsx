@@ -7,6 +7,7 @@ import { ApiError, apiRequest, getStoredToken } from '../services/api';
 import { uploadVerification } from '../services/verification';
 import { DriverApplicationStatus } from '../components/DriverApplicationStatus';
 import { UserRole } from '../types';
+import { US_STATES } from '../services/plates';
 import { lookupVin, normalizeVin, validVin, vinError } from '../services/vin';
 
 export const DriverSignup = () => {
@@ -34,6 +35,7 @@ export const DriverSignup = () => {
     year: '',
     color: '',
     plate: '',
+    plateState: '',
     vin: '',
     licenseExpiresOn: '',
     insuranceExpiresOn: '',
@@ -81,6 +83,7 @@ export const DriverSignup = () => {
       year: current.year || user.vehicle?.year || '',
       color: current.color || user.vehicle?.color || '',
       plate: current.plate || user.vehicle?.plate || '',
+      plateState: current.plateState || user.vehicle?.plateState || '',
       vin: current.vin || user.vehicle?.vin || ''
     }));
   }, [user]);
@@ -102,6 +105,7 @@ export const DriverSignup = () => {
     formData.year.trim() !== '' &&
     formData.color.trim() !== '' &&
     formData.plate.trim() !== '' &&
+    formData.plateState !== '' &&
     formData.licenseExpiresOn > today &&
     formData.insuranceExpiresOn > today;
 
@@ -201,6 +205,7 @@ export const DriverSignup = () => {
           year: formData.year,
           color: formData.color,
           plate: formData.plate,
+          plateState: formData.plateState,
           vin: normalizeVin(formData.vin)
         }
       });
@@ -461,12 +466,26 @@ export const DriverSignup = () => {
                   onChange={(event) => handleInputChange('color', event.target.value)}
                 />
               </div>
-              <Input
-                label="License Plate"
-                placeholder="ABC-1234"
-                value={formData.plate}
-                onChange={(event) => handleInputChange('plate', event.target.value)}
-              />
+              <div className="grid grid-cols-2 gap-4">
+                <Input
+                  label="License Plate"
+                  placeholder="ABC-1234"
+                  value={formData.plate}
+                  onChange={(event) => handleInputChange('plate', event.target.value)}
+                />
+                <div className="mb-4 w-full">
+                  <label htmlFor="plate-state" className="mb-2 block text-sm font-semibold text-ink">Plate State</label>
+                  <select
+                    id="plate-state"
+                    value={formData.plateState}
+                    onChange={(event) => handleInputChange('plateState', event.target.value)}
+                    className="h-[52px] w-full rounded-input border border-transparent bg-surface-2 px-4 text-ink transition-all focus:border-brand-deep focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-deep/15"
+                  >
+                    <option value="">Choose</option>
+                    {Object.entries(US_STATES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                  </select>
+                </div>
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <Input
                   label="Licence expires"

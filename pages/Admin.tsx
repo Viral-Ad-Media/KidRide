@@ -1,3 +1,4 @@
+import { plateText } from '../services/plates';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ExternalLink, FileText, Loader2, RefreshCw, X, XCircle } from 'lucide-react';
@@ -365,7 +366,7 @@ const ApplicationDetailPanel: React.FC<{
       {application.vehicle && (
         <p className="mt-3 text-sm text-muted">
           Vehicle: {[application.vehicle.color, application.vehicle.year, application.vehicle.make, application.vehicle.model].filter(Boolean).join(' ') || 'Not provided'}
-          {application.vehicle.plate ? ` (${application.vehicle.plate})` : ''}
+          {application.vehicle.plate ? ` (${plateText(application.vehicle)})` : ''}
         </p>
       )}
       {application.vehicle && <VinLine vehicle={application.vehicle} />}
@@ -757,7 +758,7 @@ const PAGE_SIZE = 20;
 
 const vehicleText = (user: ManagedUser) => {
   const text = [user.vehicle?.color, user.vehicle?.year, user.vehicle?.make, user.vehicle?.model].filter(Boolean).join(' ');
-  return text ? `${text}${user.vehicle?.plate ? ` (${user.vehicle.plate})` : ''}` : 'Not provided';
+  return text ? `${text}${user.vehicle?.plate ? ` (${plateText(user.vehicle)})` : ''}` : 'Not provided';
 };
 
 const applicationLabel = (status?: string) => (status === 'none' || !status ? 'Not applied' : status === 'rejected' ? 'Not approved' : status === 'approved' ? 'Approved' : 'Pending');

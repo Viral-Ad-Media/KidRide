@@ -1,3 +1,4 @@
+import { plateText } from '../services/plates';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Input } from '../components/UIComponents';
@@ -58,7 +59,7 @@ const AccountDetails = () => {
                     {user.role === UserRole.DRIVER && (
                         <div className="sm:col-span-2">
                             <dt className="text-gray-500">Vehicle</dt>
-                            <dd className="font-medium text-gray-900">{vehicleText ? `${vehicleText}${vehicle?.plate ? ` (${vehicle.plate})` : ''}` : 'Not provided'}</dd>
+                            <dd className="font-medium text-gray-900">{vehicleText ? `${vehicleText}${vehicle?.plate ? ` (${plateText(vehicle)})` : ''}` : 'Not provided'}</dd>
                             <p className="mt-1 text-xs text-gray-400">Vehicle changes need a new driver application so they can be re-verified.</p>
                         </div>
                     )}

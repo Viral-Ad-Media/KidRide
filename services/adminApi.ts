@@ -11,6 +11,7 @@ export interface DriverApplicationVehicle {
   model?: string;
   color?: string;
   plate?: string;
+  plateState?: string;
   year?: string | number;
   vin?: string;
   /** Worked out by the API from the free US VIN database when the application arrived. */
@@ -161,6 +162,7 @@ export interface LiveDriver {
   phone: string | null;
   vehicle: string | null;
   plate: string | null;
+  plateState?: string | null;
   lat: number;
   lng: number;
   heading: number | null;

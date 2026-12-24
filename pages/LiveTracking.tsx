@@ -1,3 +1,4 @@
+import { plateText } from '../services/plates';
 import React, { useEffect, useRef, useState } from 'react';
 import { useCancellationFeeNote } from '../utils/useCancellationFee';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -154,7 +155,7 @@ export const LiveTracking = () => {
               <RatingBadge summary={driverRating} className="mt-0.5" />
               {vehicleLine && <span className="block truncate text-label text-muted">{vehicleLine}</span>}
             </span>
-            {vehicle?.plate && <span className="rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono text-label font-bold tracking-wider">{vehicle.plate}</span>}
+            {vehicle?.plate && <span className="rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono text-label font-bold tracking-wider">{plateText(vehicle)}</span>}
           </div>
           <div className="mt-4 flex items-start justify-around border-t border-line pt-4">
             <RoundAction icon={<Phone size={20} />} label="Call" href={driver.phone ? telHref(driver.phone) : undefined} disabled={!driver.phone} />

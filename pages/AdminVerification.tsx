@@ -1,3 +1,4 @@
+import { plateText } from '../services/plates';
 import React, { useCallback, useEffect, useState } from 'react';
 import { Loader2, ShieldAlert } from 'lucide-react';
 import { AdminTabs } from './Admin';
@@ -71,7 +72,7 @@ const CheckReview: React.FC<{ id: string; onClose: () => void; onChanged: () => 
           <h2 id="check-title" className="text-title font-bold">{check ? CHECK_LABELS[check.kind] : 'Check'}{detail ? ` · ${detail.driver.name}` : ''}</h2>
           {check && <p className="text-label text-muted">{check.reasonLabel} · requested {new Date(check.createdAt).toLocaleString()}</p>}
           {check && detailLine(check) && <p className="mt-1 text-caption text-muted">{detailLine(check)}</p>}
-          {detail && <p className="mt-1 text-caption text-muted">Plate {detail.driver.vehicle?.plate || 'unknown'} · {[detail.driver.vehicle?.color, detail.driver.vehicle?.make, detail.driver.vehicle?.model].filter(Boolean).join(' ')} · ID {detail.driver.identity_status}</p>}
+          {detail && <p className="mt-1 text-caption text-muted">Plate {plateText(detail.driver.vehicle) || 'unknown'} · {[detail.driver.vehicle?.color, detail.driver.vehicle?.make, detail.driver.vehicle?.model].filter(Boolean).join(' ')} · ID {detail.driver.identity_status}</p>}
         </div>
         {!detail && !error && <p className="flex items-center gap-2 text-label text-muted"><Loader2 size={16} className="animate-spin" />Loading...</p>}
         {detail && (

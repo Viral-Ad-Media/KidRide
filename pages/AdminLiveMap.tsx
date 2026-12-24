@@ -1,4 +1,5 @@
 /// <reference types="google.maps" />
+import { plateText } from '../services/plates';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, MapPinOff, RefreshCw, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -188,7 +189,7 @@ export const AdminLiveMap = () => {
                 </div>
                 <button type="button" onClick={() => setSelected(null)} aria-label="Close" className="rounded-full p-1 text-muted hover:bg-surface-2"><X size={16} /></button>
               </div>
-              <p className="mt-3 text-sm text-muted">{selectedDriver.vehicle || 'Vehicle not set'}{selectedDriver.plate ? ` · ${selectedDriver.plate}` : ''}</p>
+              <p className="mt-3 text-sm text-muted">{selectedDriver.vehicle || 'Vehicle not set'}{selectedDriver.plate ? ` · ${plateText(selectedDriver)}` : ''}</p>
               {selectedDriver.phone && <p className="mt-1 text-sm text-muted">{selectedDriver.phone}</p>}
               <p className="mt-2 text-xs text-muted">Updated {secondsAgo(selectedDriver.updatedAt)}s ago</p>
             </div>
@@ -217,7 +218,7 @@ export const AdminLiveMap = () => {
                       ? <span className="shrink-0 rounded-full bg-danger px-2 py-0.5 text-[11px] font-semibold text-white">Alert</span>
                       : <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-white" style={{ background: driver.status === 'on_ride' ? BUSY_COLOR : FREE_COLOR }}>{driver.status === 'on_ride' ? 'On a ride' : 'Free'}</span>}
                   </span>
-                  <span className="mt-1 block truncate text-xs text-muted">{driver.vehicle || 'Vehicle not set'}{driver.plate ? ` · ${driver.plate}` : ''} · {secondsAgo(driver.updatedAt)}s ago</span>
+                  <span className="mt-1 block truncate text-xs text-muted">{driver.vehicle || 'Vehicle not set'}{driver.plate ? ` · ${plateText(driver)}` : ''} · {secondsAgo(driver.updatedAt)}s ago</span>
                 </button>
               </li>
             ))}

@@ -37,6 +37,7 @@ interface DriverApplicationPayload {
     year?: string;
     color?: string;
     plate?: string;
+    plateState?: string;
     vin?: string;
   };
   make?: string;

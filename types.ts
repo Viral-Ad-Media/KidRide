@@ -36,6 +36,8 @@ export interface VehicleDetails {
   color?: string;
   plate?: string;
   /** Vehicle identification number, 17 characters. */
+  /** The state that issued the plate, as its two-letter code. */
+  plateState?: string;
   vin?: string;
 }
 
