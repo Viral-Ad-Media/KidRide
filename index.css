@@ -332,3 +332,28 @@ img {
   align-items: center;
   justify-content: center;
 }
+
+/* Account pages fit one screen: the shorter the window, the tighter the form.
+   Touch targets stay at 44px or more. */
+@media (max-height: 800px) {
+  .kr-auth { padding-top: 16px; padding-bottom: 12px; }
+  .kr-auth > div { padding-top: 12px; padding-bottom: 8px; }
+  .kr-auth-form { margin-top: 16px; }
+  .kr-auth-form label { margin-bottom: 4px; }
+  .kr-auth-form label:has(input) { margin-bottom: 12px; }
+  .kr-auth-form div:has(> label + input) { margin-bottom: 12px; }
+  .kr-auth-form input:not([type='checkbox']) { height: 48px; }
+  .kr-auth-form button[type='submit'] { min-height: 48px; }
+  .kr-auth-switch { margin-top: 4px; }
+}
+@media (max-height: 700px) {
+  .kr-auth-intro { display: none; }
+  .kr-auth-form { margin-top: 12px; }
+  .kr-auth h1 { font-size: 24px; }
+}
+@media (max-height: 600px) {
+  .kr-auth { padding-top: 8px; padding-bottom: 4px; }
+  .kr-auth > div { padding-top: 4px; padding-bottom: 0; }
+  .kr-auth-form div:has(> label + input) { margin-bottom: 8px; }
+  .kr-auth-form input:not([type='checkbox']) { height: 44px; }
+}

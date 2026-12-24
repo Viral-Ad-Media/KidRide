@@ -3,6 +3,7 @@ import { Link, NavLink } from 'react-router-dom';
 import type { LucideIcon } from 'lucide-react';
 import { Menu, X } from 'lucide-react';
 import { BrandLockup } from './brand/BrandLockup';
+import { BrandMark } from './brand/BrandMark';
 
 const navLinks = [
   { path: '/about', label: 'About' },
@@ -25,7 +26,8 @@ const footerGroups = [
   {
     title: 'Get started',
     links: [
-      { path: '/login', label: 'Log in or sign up' },
+      { path: '/login', label: 'Log in' },
+      { path: '/login?mode=signup', label: 'Create an account' },
       { path: '/for-drivers', label: 'Drive with KidRide' },
       { path: '/driver-signup', label: 'Driver application' },
       { path: '/faq', label: 'FAQ' }
@@ -61,7 +63,7 @@ export const PublicHeader: React.FC = () => {
 
         <div className="hidden items-center gap-2 lg:flex">
           <Link to="/login" className="rounded-full px-4 py-2 text-sm font-semibold text-slate-700 hover:text-slate-950">Log in</Link>
-          <Link to="/login" className="rounded-full bg-brand px-4 py-2 text-sm font-semibold text-ink shadow-float transition hover:brightness-95">Sign up</Link>
+          <Link to="/login?mode=signup" className="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-ink shadow-float transition hover:brightness-95">Sign up</Link>
         </div>
 
         <button
@@ -83,8 +85,8 @@ export const PublicHeader: React.FC = () => {
             ))}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            <Link to="/login" onClick={() => setOpen(false)} className="rounded-full border border-slate-200 px-4 py-2 text-center text-sm font-semibold text-slate-700">Log in</Link>
-            <Link to="/login" onClick={() => setOpen(false)} className="rounded-full bg-brand px-4 py-2 text-center text-sm font-semibold text-ink">Sign up</Link>
+            <Link to="/login" onClick={() => setOpen(false)} className="rounded-full border border-slate-200 px-4 py-3 text-center text-sm font-semibold text-slate-700">Log in</Link>
+            <Link to="/login?mode=signup" onClick={() => setOpen(false)} className="rounded-full bg-brand px-4 py-3 text-center text-sm font-semibold text-ink">Sign up</Link>
           </div>
         </nav>
       )}
@@ -93,9 +95,9 @@ export const PublicHeader: React.FC = () => {
 };
 
 export const PublicFooter: React.FC = () => (
-  <footer className="border-t border-slate-200 bg-slate-950 text-slate-300">
-    <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-[1.3fr,1fr,1fr,1fr]">
-      <div>
+  <footer className="border-t border-slate-200 bg-ink text-slate-300">
+    <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-10 px-4 py-12 sm:px-6 md:grid-cols-[1.3fr,1fr,1fr,1fr]">
+      <div className="col-span-2 md:col-span-1">
         <div className="flex items-center gap-3">
           <BrandLockup size={56} inverse />
         </div>
@@ -105,18 +107,18 @@ export const PublicFooter: React.FC = () => (
       </div>
       {footerGroups.map((group) => (
         <div key={group.title}>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-200">{group.title}</p>
-          <ul className="mt-4 space-y-2 text-sm">
+          <p className="text-sm font-bold text-white">{group.title}</p>
+          <ul className="mt-3 space-y-1 text-sm">
             {group.links.map((link) => (
               <li key={link.path + link.label}>
-                <Link to={link.path} className="transition hover:text-white">{link.label}</Link>
+                <Link to={link.path} className="inline-block py-1.5 transition hover:text-white">{link.label}</Link>
               </li>
             ))}
           </ul>
         </div>
       ))}
     </div>
-    <div className="border-t border-white/10 px-4 py-5 text-center text-xs text-slate-500">
+    <div className="border-t border-white/10 px-4 py-5 text-center text-xs text-slate-400">
       &copy; {new Date().getFullYear()} KidRide. All rights reserved.
     </div>
   </footer>
@@ -159,13 +161,14 @@ export const SectionBlock: React.FC<{ title?: string; intro?: string; children: 
 
 export const CtaBand: React.FC<{ title: string; description: string; primary: { to: string; label: string }; secondary?: { to: string; label: string } }> = ({ title, description, primary, secondary }) => (
   <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-    <div className="rounded-[32px] bg-slate-950 p-8 text-white shadow-[0_24px_60px_rgba(15,23,42,0.18)] sm:p-10">
-      <h2 className="text-2xl font-bold sm:text-3xl">{title}</h2>
-      <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">{description}</p>
-      <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-        <Link to={primary.to} className="rounded-full bg-brand px-6 py-3 text-center text-sm font-semibold text-ink transition hover:brightness-95">{primary.label}</Link>
+    <div className="kr-scene relative overflow-hidden rounded-[32px] px-6 py-10 text-center text-ink sm:p-14">
+      <BrandMark size={132} className="mx-auto mb-6" />
+      <h2 className="text-[28px] font-extrabold text-balance sm:text-[38px]">{title}</h2>
+      <p className="mx-auto mt-3 max-w-xl text-body leading-7 text-muted">{description}</p>
+      <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+        <Link to={primary.to} className="rounded-full bg-ink px-7 py-4 text-center text-body font-bold text-white transition hover:bg-ink/90 active:scale-[0.98]">{primary.label}</Link>
         {secondary && (
-          <Link to={secondary.to} className="rounded-full border border-white/20 px-6 py-3 text-center text-sm font-semibold text-white transition hover:bg-white/10">{secondary.label}</Link>
+          <Link to={secondary.to} className="rounded-full bg-white px-7 py-4 text-center text-body font-bold text-ink transition hover:bg-white/80 active:scale-[0.98]">{secondary.label}</Link>
         )}
       </div>
     </div>

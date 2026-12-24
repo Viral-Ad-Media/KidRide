@@ -19,6 +19,7 @@ import {
   UserCheck,
   Users
 } from 'lucide-react';
+import { RidePreview } from '../components/brand/RidePreview';
 import { CtaBand, FeatureCard, PageHero, PublicSiteLayout, SectionBlock } from '../components/PublicSite';
 
 const safetyFeatures = [
@@ -83,81 +84,91 @@ const Prose: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div className="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 text-sm leading-7 text-slate-600 shadow-sm sm:p-8">{children}</div>
 );
 
-export const LandingPage = () => (
-  <PublicSiteLayout>
-    <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-10 pt-12 sm:px-6 sm:pt-16 lg:grid-cols-[1.1fr,0.9fr]">
-      <div>
-        <p className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-deep shadow-sm">
-          <Sparkles size={14} /> Rides for kids, built for parents
-        </p>
-        <h1 className="mt-5 text-4xl font-bold leading-tight text-slate-950 sm:text-5xl lg:text-6xl">
-          Get your kids where they need to go, with you in the loop.
-        </h1>
-        <p className="mt-5 max-w-xl text-base leading-7 text-slate-600 sm:text-lg">
-          KidRide helps parents book rides for their children with reviewed drivers, trip codes, safe words and live tracking from pickup to drop-off.
-        </p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <Link to="/login" className="inline-flex items-center justify-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-semibold text-ink shadow-float transition hover:brightness-95">
-            Sign up as a parent <ArrowRight size={16} />
-          </Link>
-          <Link to="/for-drivers" className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 bg-white px-6 py-3 text-sm font-semibold text-slate-800 transition hover:border-slate-300">
-            Drive with KidRide
-          </Link>
+const Steps: React.FC<{ steps: { title: string; body: string }[] }> = ({ steps }) => (
+  <ol className="grid gap-x-8 md:grid-cols-4">
+    {steps.map((step, index) => (
+      <li key={step.title} className="relative flex gap-4 pb-7 last:pb-0 md:block md:pb-0">
+        {index < steps.length - 1 && <span aria-hidden="true" className="absolute bottom-1 left-[17px] top-11 w-0.5 rounded bg-line md:bottom-auto md:left-12 md:right-[-24px] md:top-[17px] md:h-0.5 md:w-auto" />}
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-ink">{index + 1}</span>
+        <div className="md:mt-5">
+          <h3 className="text-body font-bold text-ink md:text-lead">{step.title}</h3>
+          <p className="mt-1 text-[15px] leading-6 text-muted">{step.body}</p>
         </div>
-      </div>
-      <div className="rounded-[32px] bg-slate-950 p-6 text-white shadow-[0_24px_60px_rgba(15,23,42,0.18)] sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-sky-200">Every ride includes</p>
-        <ul className="mt-5 space-y-4">
-          {safetyFeatures.map(({ icon: Icon, title }) => (
-            <li key={title} className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/5 p-4">
-              <span className="inline-flex h-10 w-10 items-center justify-center rounded-2xl bg-white/10 text-sky-200"><Icon size={18} /></span>
-              <span className="font-semibold">{title}</span>
+      </li>
+    ))}
+  </ol>
+);
+
+const heading = 'text-[28px] font-extrabold leading-[1.12] tracking-[-0.025em] text-ink text-balance sm:text-[40px]';
+
+export const LandingPage = () => {
+  const [audience, setAudience] = React.useState<'parents' | 'drivers'>('parents');
+  return (
+    <PublicSiteLayout>
+      <section className="px-3 pt-3 sm:px-4">
+        <div className="kr-scene mx-auto max-w-[1360px] overflow-hidden rounded-[28px] sm:rounded-[36px]">
+          <div className="mx-auto grid max-w-6xl items-center gap-10 px-5 py-10 sm:px-8 sm:py-16 lg:grid-cols-[1.08fr,0.92fr] lg:gap-14 lg:py-20">
+            <div>
+              <h1 className="text-[38px] font-extrabold leading-[1.04] tracking-[-0.035em] text-ink text-balance sm:text-[56px] lg:text-[64px]">Safe rides for your kids, with you in the loop.</h1>
+              <p className="mt-5 max-w-lg text-[17px] leading-7 text-ink/75 sm:text-lead sm:leading-8">Book a reviewed driver, share a trip code and safe word, and follow the car live from pickup to drop-off.</p>
+              <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+                <Link to="/login?mode=signup" className="inline-flex min-h-[54px] items-center justify-center gap-2 rounded-full bg-ink px-7 text-body font-bold text-white transition hover:bg-ink/90 active:scale-[0.98]">Create an account <ArrowRight size={18} /></Link>
+                <Link to="/for-drivers" className="inline-flex min-h-[54px] items-center justify-center rounded-full bg-white px-7 text-body font-bold text-ink transition hover:bg-white/80 active:scale-[0.98]">Drive with KidRide</Link>
+              </div>
+            </div>
+            <RidePreview />
+          </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-24">
+        <h2 className={`max-w-xl ${heading}`}>Ways to check it is the right car.</h2>
+        <div className="mt-8 grid gap-4 sm:mt-12 md:grid-cols-6">
+          {safetyFeatures.map(({ icon: Icon, title, body }, index) => (
+            <article key={title} className={`rounded-[24px] p-6 sm:p-8 ${[
+              'bg-brand/20 md:col-span-3', 'bg-accent/20 md:col-span-3', 'bg-white ring-1 ring-line md:col-span-4', 'bg-ink text-white md:col-span-2'
+            ][index]}`}>
+              <Icon size={26} className={index === 3 ? 'text-brand' : 'text-brand-deep'} />
+              <h3 className={`mt-5 text-[20px] font-extrabold tracking-tight ${index === 3 ? 'text-white' : 'text-ink'}`}>{title}</h3>
+              <p className={`mt-2 max-w-lg text-[15px] leading-6 ${index === 3 ? 'text-white/75' : 'text-ink/70'}`}>{body}</p>
+            </article>
+          ))}
+        </div>
+        <Link to="/safety-info" className="mt-6 inline-flex min-h-[44px] items-center gap-2 text-body font-bold text-brand-deep hover:underline">How we keep rides safe <ArrowRight size={18} /></Link>
+      </section>
+
+      <section className="bg-white">
+        <div className="mx-auto max-w-6xl px-5 py-16 sm:px-6 sm:py-24">
+          <div className="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+            <h2 className={heading}>How it works</h2>
+            <div role="group" aria-label="Show steps for" className="grid grid-cols-2 gap-1 rounded-[16px] bg-surface-2 p-1 sm:w-[260px]">
+              {(['parents', 'drivers'] as const).map((key) => (
+                <button key={key} type="button" aria-pressed={audience === key} onClick={() => setAudience(key)}
+                  className={`min-h-[44px] rounded-control text-sm font-bold capitalize transition-colors duration-150 ${audience === key ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'}`}>{key}</button>
+              ))}
+            </div>
+          </div>
+          <div className="mt-8 sm:mt-12"><Steps steps={audience === 'parents' ? parentSteps : driverSteps} /></div>
+        </div>
+      </section>
+
+      <section className="mx-auto grid max-w-6xl gap-8 px-5 py-16 sm:px-6 sm:py-24 lg:grid-cols-[0.8fr,1.2fr] lg:gap-16">
+        <h2 className={heading}>One ride, or the whole school run.</h2>
+        <ul className="divide-y divide-line border-y border-line">
+          {serviceTypes.map(({ icon: Icon, title, body }) => (
+            <li key={title} className="flex gap-4 py-5">
+              <Icon size={22} className="mt-0.5 shrink-0 text-brand-deep" />
+              <div><h3 className="text-body font-bold text-ink">{title}</h3><p className="mt-1 text-[15px] leading-6 text-muted">{body}</p></div>
             </li>
           ))}
         </ul>
-      </div>
-    </section>
+      </section>
 
-    <SectionBlock title="How it works" intro="Separate, focused flows for the parents booking rides and the drivers providing them.">
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="mb-5 flex items-center gap-3"><Users className="text-brand-deep" size={22} /><h3 className="text-lg font-bold text-slate-950">For parents</h3></div>
-          <StepList steps={parentSteps} />
-        </div>
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <div className="mb-5 flex items-center gap-3"><Car className="text-brand-deep" size={22} /><h3 className="text-lg font-bold text-slate-950">For drivers</h3></div>
-          <StepList steps={driverSteps} />
-        </div>
-      </div>
-    </SectionBlock>
-
-    <SectionBlock title="Safety built into every trip" intro="The checks parents care about are part of the ride itself, not an afterthought.">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {safetyFeatures.map((feature) => (
-          <FeatureCard key={feature.title} icon={feature.icon} title={feature.title}>{feature.body}</FeatureCard>
-        ))}
-      </div>
-      <Link to="/safety-info" className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-brand-deep hover:underline">
-        Read more about safety <ArrowRight size={16} />
-      </Link>
-    </SectionBlock>
-
-    <SectionBlock title="Service types" intro="Pick the kind of trip that matches your day.">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {serviceTypes.map((service) => (
-          <FeatureCard key={service.title} icon={service.icon} title={service.title}>{service.body}</FeatureCard>
-        ))}
-      </div>
-    </SectionBlock>
-
-    <CtaBand
-      title="Ready to get started?"
-      description="Create a parent account to add your children and book your first ride, or apply to drive with KidRide."
-      primary={{ to: '/login', label: 'Create an account' }}
-      secondary={{ to: '/for-drivers', label: 'Learn about driving' }}
-    />
-  </PublicSiteLayout>
-);
+      <CtaBand title="Ready for the first ride?" description="Create a parent account and add your children, or apply to drive." primary={{ to: '/login?mode=signup', label: 'Create an account' }} secondary={{ to: '/for-drivers', label: 'Learn about driving' }} />
+      <div className="h-8 sm:h-16" />
+    </PublicSiteLayout>
+  );
+};
 
 export const MarketingAboutPage = () => (
   <PublicSiteLayout>
@@ -181,7 +192,7 @@ export const MarketingAboutPage = () => (
         </Prose>
       </div>
     </SectionBlock>
-    <CtaBand title="See how KidRide works" description="Start with a parent account, or learn what it takes to drive." primary={{ to: '/login', label: 'Sign up' }} secondary={{ to: '/safety-info', label: 'Our approach to safety' }} />
+    <CtaBand title="See how KidRide works" description="Start with a parent account, or learn what it takes to drive." primary={{ to: '/login?mode=signup', label: 'Sign up' }} secondary={{ to: '/safety-info', label: 'Our approach to safety' }} />
   </PublicSiteLayout>
 );
 
@@ -247,7 +258,7 @@ export const ForDriversPage = () => (
         <p>Drivers confirm the trip code with the child at pickup and should be ready to give the ride's safe word when asked. The driver console walks you through each step: arriving at pickup, picking up the child, and completing the ride.</p>
       </Prose>
     </SectionBlock>
-    <CtaBand title="Ready to apply?" description="Create a driver account, then complete your application." primary={{ to: '/login', label: 'Create a driver account' }} secondary={{ to: '/drive', label: 'Driver overview' }} />
+    <CtaBand title="Ready to apply?" description="Create a driver account, then complete your application." primary={{ to: '/login?mode=signup&role=driver', label: 'Create a driver account' }} secondary={{ to: '/drive', label: 'Driver overview' }} />
   </PublicSiteLayout>
 );
 

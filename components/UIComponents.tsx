@@ -40,12 +40,15 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
 }
 
 export const Input: React.FC<InputProps> = ({ label, className = '', ...props }) => {
+  const autoId = React.useId();
+  const id = props.id || autoId;
   return (
     <div className="w-full mb-4">
-      {label && <label className="mb-2 block text-sm font-semibold text-ink">{label}</label>}
+      {label && <label htmlFor={id} className="mb-2 block text-sm font-semibold text-ink">{label}</label>}
       <input 
         className={`h-[52px] w-full rounded-input border border-transparent bg-surface-2 px-4 text-ink transition-all placeholder:text-muted focus:border-brand-deep focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-deep/15 ${className}`}
         {...props}
+        id={id}
       />
     </div>
   );
