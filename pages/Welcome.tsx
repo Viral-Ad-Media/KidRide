@@ -4,6 +4,7 @@ import { Button, Input } from '../components/UIComponents';
 import { Heart, Car, UserPlus, LogIn } from 'lucide-react';
 import { getDefaultRouteForUser, useAuth } from '../contexts/AuthContext';
 import { ApiError } from '../services/api';
+import { EmailCodeForm } from '../components/EmailCodeForm';
 import { BrandLockup } from '../components/brand/BrandLockup';
 import { UserRole } from '../types';
 
@@ -36,12 +37,13 @@ const publicLinks = [
 
 export const Welcome = () => {
   const navigate = useNavigate();
-  const { login, register } = useAuth();
+  const { login, register, requestCode } = useAuth();
   const [mode, setMode] = useState<AuthMode>('login');
   const [selectedRole, setSelectedRole] = useState<UserRole>(UserRole.PARENT);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  // Set while waiting for an emailed code. The password is only sent along to confirm a new account.
+  const [codeFor, setCodeFor] = useState<{ email: string; password?: string } | null>(null);
   const [acceptTerms, setAcceptTerms] = useState(false);
   const [formData, setFormData] = useState({
     name: '',
@@ -64,7 +66,6 @@ export const Welcome = () => {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError(null);
-    setNotice(null);
 
     if (isSignup && formData.password.length < 8) {
       setError('Use a password of at least 8 characters.');
@@ -97,14 +98,38 @@ export const Welcome = () => {
           });
 
       if (!authenticatedUser) {
-        setNotice('Check your email for a confirmation link, then log in.');
-        setMode('login');
+        setCodeFor({ email: formData.email.trim(), password: formData.password });
         return;
       }
 
       navigate(getDefaultRouteForUser(authenticatedUser));
     } catch (authError) {
+      // The right password, but the address was never confirmed: send a fresh code.
+      if (authError instanceof ApiError && (authError.data as { code?: string } | null)?.code === 'email_not_confirmed') {
+        try {
+          await requestCode(formData.email);
+          setCodeFor({ email: formData.email.trim(), password: formData.password.length >= 8 ? formData.password : undefined });
+          return;
+        } catch { /* fall through to the message */ }
+      }
       setError(authError instanceof ApiError ? authError.message : 'Unable to complete authentication right now.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleEmailCode = async () => {
+    setError(null);
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      setError('Enter your email address first.');
+      return;
+    }
+    setLoading(true);
+    try {
+      await requestCode(formData.email);
+      setCodeFor({ email: formData.email.trim() });
+    } catch (codeError) {
+      setError(codeError instanceof ApiError ? codeError.message : 'KidRide could not be reached. Try again in a moment.');
     } finally {
       setLoading(false);
     }
@@ -140,6 +165,9 @@ export const Welcome = () => {
         </section>
 
         <section className="w-full max-w-md rounded-[32px] bg-white p-6 text-gray-900 shadow-[0_32px_80px_rgba(7,20,60,0.35)]">
+          {codeFor ? (
+            <EmailCodeForm email={codeFor.email} password={codeFor.password} onDone={(signedIn) => navigate(getDefaultRouteForUser(signedIn))} onBack={() => setCodeFor(null)} />
+          ) : (<>
           <div className="mb-6 flex rounded-2xl bg-slate-100 p-1">
             <button
               type="button"
@@ -266,12 +294,6 @@ export const Welcome = () => {
                 : 'Parents and drivers use the same sign-in. We open the right screens for your account.'}
             </div>
 
-            {notice && (
-              <div className="rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-                {notice}
-              </div>
-            )}
-
             {error && (
               <div className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
                 {error}
@@ -285,6 +307,11 @@ export const Welcome = () => {
                     ? (selectedRole === UserRole.DRIVER ? 'Create Driver Account' : 'Create Parent Account')
                     : 'Continue')}
             </Button>
+            {!isSignup && (
+              <button type="button" onClick={() => void handleEmailCode()} disabled={loading} className="min-h-[44px] w-full text-sm font-semibold text-brand-deep disabled:opacity-50">
+                Email me a sign-in code instead
+              </button>
+            )}
           </form>
 
           <div className="mt-6 border-t border-slate-100 pt-5 text-center">
@@ -315,6 +342,7 @@ export const Welcome = () => {
               ))}
             </div>
           </div>
+          </>)}
         </section>
       </div>
     </div>

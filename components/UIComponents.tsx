@@ -53,11 +53,13 @@ export const Input: React.FC<InputProps> = ({ label, className = '', ...props })
 
 // --- File Upload ---
 interface FileUploadProps {
+    /** The chosen file was refused: ask for another. */
+    invalid?: boolean;
     label: string;
     onFileSelect?: (file: File) => void;
     accept?: string;
 }
-export const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, accept }) => {
+export const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, accept, invalid = false }) => {
     const fileInputRef = React.useRef<HTMLInputElement>(null);
     const [fileName, setFileName] = React.useState<string | null>(null);
 
@@ -83,12 +85,12 @@ export const FileUpload: React.FC<FileUploadProps> = ({ label, onFileSelect, acc
             />
             <div 
                 onClick={() => fileInputRef.current?.click()}
-                className={`border-2 border-dashed rounded-xl p-6 flex flex-col items-center justify-center transition-colors cursor-pointer group ${fileName ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-brand-deep hover:bg-brand/10'}`}
+                className={`border-2 border-dashed rounded-xl p-6 flex flex-col items-center justify-center transition-colors cursor-pointer group ${fileName && invalid ? 'border-red-300 bg-red-50' : fileName ? 'border-green-500 bg-green-50' : 'border-gray-200 hover:border-brand-deep hover:bg-brand/10'}`}
             >
                 {fileName ? (
                     <>
-                        <CheckCircle size={24} className="mb-2 text-green-500" />
-                        <span className="text-xs font-medium text-green-700 truncate max-w-full px-4">{fileName}</span>
+                        {invalid ? <Upload size={24} className="mb-2 text-red-500" /> : <CheckCircle size={24} className="mb-2 text-green-500" />}
+                        <span className={`text-xs font-medium truncate max-w-full px-4 ${invalid ? 'text-red-700' : 'text-green-700'}`}>{invalid ? 'Tap to choose a different photo' : fileName}</span>
                     </>
                 ) : (
                     <>

@@ -39,7 +39,7 @@ const shrinkImage = async (file: Blob): Promise<Blob> => {
   }
 };
 
-export const uploadVerification = async (kind: string, source: File | string): Promise<string> => {
+const send = async (kind: string, source: File | string): Promise<string> => {
   const label = LABELS[kind] || 'Document';
   const original = typeof source === 'string' ? await fetch(source).then((response) => response.blob()) : source;
   const file = await shrinkImage(original);
@@ -64,5 +64,32 @@ export const uploadVerification = async (kind: string, source: File | string): P
     throw new Error(`${label}: upload failed. Check your connection and try again.`);
   }
   if (!response.ok) throw new Error(`${label}: upload failed (HTTP ${response.status}). Please try again.`);
+  try {
+    await apiRequest('/users/verification-check', { method: 'POST', token: getStoredToken(), body: { kind, path: result.path } });
+  } catch (error) {
+    // Only a definite "wrong photo" stops the driver here; the server looks again when the application is sent.
+    if (error instanceof ApiError && error.status === 422) throw new WrongPhotoError(error.message);
+  }
   return result.path;
+};
+
+/** The photo arrived, but it does not show what was asked for. */
+export class WrongPhotoError extends Error {}
+
+const sent = new Map<string, Map<File | string, Promise<string>>>();
+
+/**
+ * Uploads one photo or document, has it checked, and returns its path. Asking again for the
+ * same file gives the same upload, so it can start as soon as the file is chosen.
+ */
+export const uploadVerification = (kind: string, source: File | string): Promise<string> => {
+  const files = sent.get(kind) || new Map<File | string, Promise<string>>();
+  sent.set(kind, files);
+  const known = files.get(source);
+  if (known) return known;
+  const upload = send(kind, source);
+  files.set(source, upload);
+  // A lost connection may be tried again with the same file; a wrong photo stays wrong.
+  upload.catch((error) => { if (!(error instanceof WrongPhotoError)) files.delete(source); });
+  return upload;
 };

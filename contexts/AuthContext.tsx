@@ -51,8 +51,11 @@ interface AuthContextType {
   user: User | null;
   isHydrating: boolean;
   login: (payload: LoginPayload) => Promise<User>;
-  /** Resolves to null when the account must confirm its email before logging in. */
+  /** Resolves to null when a code was emailed: finish with verifyCode. */
   register: (payload: RegisterPayload) => Promise<User | null>;
+  /** Emails a one-time code, to sign in without a password or confirm a new account. */
+  requestCode: (email: string) => Promise<void>;
+  verifyCode: (payload: { email: string; code: string; password?: string }) => Promise<User>;
   logout: () => void;
   deleteAccount: (password: string) => Promise<void>;
   submitDriverApplication: (payload?: DriverApplicationPayload) => Promise<void>;
@@ -228,6 +231,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return finalizeAuthentication(authResult);
   };
 
+  const requestCode = async (email: string) => {
+    await apiRequest('/auth/send-code', { method: 'POST', body: { email: normalizeEmail(email) } });
+  };
+
+  const verifyCode = async ({ email, code, password }: { email: string; code: string; password?: string }) => (
+    finalizeAuthentication(await apiRequest<AuthResponse>('/auth/verify-code', {
+      method: 'POST',
+      body: { email: normalizeEmail(email), code, ...(password ? { password } : {}) }
+    }))
+  );
+
   const logout = () => {
     const token = getStoredToken();
     // Clear locally first so logout never waits on the network; the server call
@@ -350,7 +364,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, isHydrating, login, register, logout, deleteAccount, submitDriverApplication, addChild, refreshUser, updateProfile, updateChild, removeChild }}>
+    <AuthContext.Provider value={{ user, isHydrating, login, register, requestCode, verifyCode, logout, deleteAccount, submitDriverApplication, addChild, refreshUser, updateProfile, updateChild, removeChild }}>
       {children}
     </AuthContext.Provider>
   );

@@ -1,19 +1,28 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button, Input, FileUpload, CameraCapture, VerificationPhotos } from '../components/UIComponents';
 import { ArrowLeft, Car, ShieldCheck, CheckCircle, AlertCircle, Home } from 'lucide-react';
 import { getDefaultRouteForUser, useAuth } from '../contexts/AuthContext';
 import { ApiError, apiRequest, getStoredToken } from '../services/api';
-import { uploadVerification } from '../services/verification';
+import { WrongPhotoError, uploadVerification } from '../services/verification';
+import { EmailCodeForm } from '../components/EmailCodeForm';
 import { DriverApplicationStatus } from '../components/DriverApplicationStatus';
 import { UserRole } from '../types';
 import { US_STATES } from '../services/plates';
 import { lookupVin, normalizeVin, validVin, vinError } from '../services/vin';
 
+interface PhotoState { checking?: boolean; problem?: string; wrong?: boolean }
+
 export const DriverSignup = () => {
   const navigate = useNavigate();
   const { user, register, submitDriverApplication, refreshUser, logout } = useAuth();
   const requiresAccountCreation = !user;
+  // The account is made at step 1 and its email confirmed there, before any photo is sent.
+  const [codeSent, setCodeSent] = useState(false);
+  // Photos are sent and checked as they are chosen: 'checking', or what is wrong with them.
+  // Only a wrong photo stops the application; one that did not arrive is sent again with it.
+  const [photoState, setPhotoState] = useState<Record<string, PhotoState>>({});
+  const photoStates: PhotoState[] = Object.values(photoState);
   const [step, setStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -95,7 +104,8 @@ export const DriverSignup = () => {
       (
         formData.fullName.trim() !== '' &&
         formData.email.trim() !== '' &&
-        formData.password.trim() !== ''
+        formData.password.length >= 8 &&
+        acceptTerms
       ));
 
   const isStep2Valid =
@@ -116,7 +126,7 @@ export const DriverSignup = () => {
   const isStep3Valid =
     DOC_FIELDS.every(([kind, field]) => accepted(kind) || formData[field] !== null) &&
     (facesAccepted || formData.verificationPhotos !== null) &&
-    (!requiresAccountCreation || acceptTerms);
+    photoStates.every((state) => !state.checking && !state.wrong);
 
   const handleInputChange = (field: keyof typeof formData, value: string) => {
     setFormData((current) => ({ ...current, [field]: value }));
@@ -138,18 +148,53 @@ export const DriverSignup = () => {
     }
   };
 
-  const handleFileSelect = (field: keyof typeof formData, file: File) => {
+  // Newest choice per box, so a slow answer about an earlier photo is ignored.
+  const latest = useRef<Record<string, unknown>>({});
+  const checkUploads = async (key: string, items: [string, File | string][]) => {
+    latest.current[key] = items;
+    setPhotoState((current) => ({ ...current, [key]: { checking: true } }));
+    const results = await Promise.allSettled(items.map(([kind, source]) => uploadVerification(kind, source)));
+    if (latest.current[key] !== items) return;
+    const failed = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+    setPhotoState((current) => ({ ...current, [key]: failed ? { problem: failed.reason instanceof Error ? failed.reason.message : 'This photo could not be sent. Try again.', wrong: failed.reason instanceof WrongPhotoError } : {} }));
+  };
+
+  const handleFileSelect = (kind: string, field: keyof typeof formData, file: File) => {
     setFormData((current) => ({ ...current, [field]: file }));
+    void checkUploads(kind, [[kind, file]]);
   };
 
   const handlePhotosCaptured = (photos: VerificationPhotos) => {
     setFormData((current) => ({ ...current, verificationPhotos: photos }));
+    void checkUploads('faces', [['photo_front', photos.front], ['photo_left', photos.left], ['photo_right', photos.right]]);
+  };
+
+  const photoStatus = (key: string) => {
+    const state = photoState[key];
+    if (state?.checking) return <p role="status" className="mt-2 text-xs font-medium text-slate-500">Checking this photo...</p>;
+    if (state?.problem) return <p role="alert" className="mt-2 text-sm font-medium text-red-600">{state.problem}</p>;
+    return null;
+  };
+
+  const createAccount = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const created = await register({ name: formData.fullName, email: formData.email, password: formData.password, role: UserRole.DRIVER, acceptTerms });
+      if (created) setStep(2);
+      else setCodeSent(true);
+    } catch (accountError) {
+      setError(accountError instanceof ApiError ? accountError.message : 'Your account could not be created. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleNext = () => {
     setError(null);
 
     if (step === 1 && isStep1Valid) {
+      if (requiresAccountCreation) { void createAccount(); return; }
       setStep(2);
     }
 
@@ -172,22 +217,6 @@ export const DriverSignup = () => {
     setError(null);
 
     try {
-      if (requiresAccountCreation) {
-        const registeredUser = await register({
-          name: formData.fullName,
-          email: formData.email,
-          password: formData.password,
-          role: UserRole.DRIVER,
-          acceptTerms
-        });
-
-        if (!registeredUser) {
-          // Uploads need a session, which only exists after email confirmation.
-          setError('Account created. Confirm your email from the link we sent, then log in to finish your application.');
-          return;
-        }
-      }
-
       const documents: Record<string, string> = {};
       // Only new uploads are sent; documents already accepted are kept by the server.
       const files: Record<string, File | string> = {};
@@ -317,7 +346,11 @@ export const DriverSignup = () => {
       <div className="max-w-md mx-auto p-6 space-y-6">
         {step === 1 && user?.driverApplicationStatus === 'rejected' && <DriverApplicationStatus />}
 
-        {step === 1 && (
+        {step === 1 && codeSent && !user && (
+          <EmailCodeForm email={formData.email.trim()} password={formData.password} onDone={() => { setCodeSent(false); setStep(2); }} onBack={() => setCodeSent(false)} />
+        )}
+
+        {step === 1 && !(codeSent && !user) && (
           <div className="animate-fade-in space-y-6">
             <div className="text-center mb-8">
               <div className="w-16 h-16 bg-brand/10 text-brand-deep rounded-full flex items-center justify-center mx-auto mb-4">
@@ -374,6 +407,17 @@ export const DriverSignup = () => {
                 autoComplete="tel"
               />
 
+              {requiresAccountCreation && (
+                <label className="flex items-start gap-3 text-sm text-gray-600">
+                  <input type="checkbox" checked={acceptTerms} onChange={(event) => setAcceptTerms(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-deep" />
+                  <span>
+                    I am 18 or over and agree to the{' '}
+                    <Link to="/terms" target="_blank" className="font-semibold text-brand-deep hover:underline">Terms of Service</Link>{' '}and{' '}
+                    <Link to="/privacy" target="_blank" className="font-semibold text-brand-deep hover:underline">Privacy Policy</Link>, including identity, document and background checks.
+                  </span>
+                </label>
+              )}
+
             </div>
 
             {error && (
@@ -383,14 +427,14 @@ export const DriverSignup = () => {
             )}
 
             <div className="pt-4">
-              <Button fullWidth onClick={handleNext} disabled={!isStep1Valid}>
-                Next: Vehicle Details
+              <Button fullWidth onClick={handleNext} disabled={!isStep1Valid || loading}>
+                {loading ? 'Creating your account...' : requiresAccountCreation ? 'Create Account' : 'Next: Vehicle Details'}
               </Button>
               {!isStep1Valid && (
                 <p className="text-center text-xs text-slate-500 mt-2 flex items-center justify-center gap-1">
                   <AlertCircle size={12} />
                   {requiresAccountCreation
-                    ? 'Fill in your name, email, password and phone to continue'
+                    ? 'Fill in every field (password: 8 characters or more) and agree to the terms to continue'
                     : 'Add your phone number to continue'}
                 </p>
               )}
@@ -554,7 +598,8 @@ export const DriverSignup = () => {
                   <p key={kind} className="flex items-center gap-2 rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-700"><CheckCircle size={16} /> {label}: accepted, no need to upload again</p>
                 ) : (
                   <div key={kind}>
-                    <FileUpload label={label} accept={accept} onFileSelect={(file) => handleFileSelect(field, file)} />
+                    <FileUpload label={label} accept={accept} invalid={!!photoState[kind]?.wrong} onFileSelect={(file) => handleFileSelect(kind, field, file)} />
+                    {photoStatus(kind)}
                     {reuploadNote(kind) && <p className="-mt-2 mb-2 text-xs font-medium text-amber-700">{reuploadNote(kind)}</p>}
                   </div>
                 )
@@ -568,7 +613,8 @@ export const DriverSignup = () => {
                     <p className="mb-2 text-sm font-semibold text-gray-700">Selfie and face photos</p>
                     {['photo_front', 'photo_left', 'photo_right'].map((kind) => reuploadNote(kind) && <p key={kind} className="mb-2 text-xs font-medium text-amber-700">{reuploadNote(kind)}</p>)}
                     <CameraCapture onCapture={handlePhotosCaptured} />
-                    {formData.verificationPhotos && (
+                    {photoStatus('faces')}
+                    {formData.verificationPhotos && !photoState.faces?.checking && !photoState.faces?.problem && (
                       <p className="text-center text-xs text-green-600 mt-2 flex items-center justify-center gap-1 font-medium">
                         <CheckCircle size={12} />
                         3D photos captured
@@ -581,17 +627,6 @@ export const DriverSignup = () => {
               <div className="bg-gray-50 p-4 rounded-xl text-sm text-gray-600">
                 <p>By submitting, you consent to manual document review. Approval requires the operator to complete their verification process.</p>
               </div>
-
-              {requiresAccountCreation && (
-                <label className="flex items-start gap-3 text-sm text-gray-600">
-                  <input type="checkbox" checked={acceptTerms} onChange={(event) => setAcceptTerms(event.target.checked)} className="mt-0.5 h-5 w-5 shrink-0 accent-brand-deep" />
-                  <span>
-                    I am 18 or over and agree to the{' '}
-                    <Link to="/terms" target="_blank" className="font-semibold text-brand-deep hover:underline">Terms of Service</Link>{' '}and{' '}
-                    <Link to="/privacy" target="_blank" className="font-semibold text-brand-deep hover:underline">Privacy Policy</Link>, including identity, document and background checks.
-                  </span>
-                </label>
-              )}
             </div>
 
             {error && (
@@ -603,13 +638,13 @@ export const DriverSignup = () => {
             <div className="pt-4">
               <Button fullWidth onClick={handleSubmit} disabled={!isStep3Valid || loading}>
                 {loading
-                  ? (requiresAccountCreation ? 'Creating account and submitting...' : 'Submitting application...')
+                  ? 'Submitting application...'
                   : 'Submit Application'}
               </Button>
               {!isStep3Valid && (
                 <p className="text-center text-xs text-slate-500 mt-2 flex items-center justify-center gap-1">
                   <AlertCircle size={12} />
-                  Add every document and the face photos to submit
+                  {photoStates.some((state) => state.checking) ? 'Checking your photos' : photoStates.some((state) => state.wrong) ? 'Replace the photos marked above to submit' : 'Add every document and the face photos to submit'}
                 </p>
               )}
             </div>
