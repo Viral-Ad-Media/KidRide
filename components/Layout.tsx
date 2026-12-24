@@ -66,7 +66,7 @@ const pageTitles: Record<string, string> = {
 
 const mapScreenPaths = new Set(['/dashboard', '/book']);
 
-const publicPagePaths = new Set(['/', '/login', '/about', '/safety-info', '/for-drivers', '/faq', '/help', '/contact', '/privacy', '/terms', '/drive', '/driver-signup']);
+const publicPagePaths = new Set(['/', '/login', '/reset-password', '/verify-email', '/about', '/safety-info', '/for-drivers', '/faq', '/help', '/contact', '/privacy', '/terms', '/drive', '/driver-signup']);
 
 const parentNavItems: NavItem[] = [
   { icon: Home, label: 'Home', path: '/dashboard' },
